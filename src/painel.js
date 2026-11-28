@@ -1016,6 +1016,7 @@ async function renderIaConfig(forcar = false) {
   for (const c of IA.clis) {
     const li = el("li");
     li.append(el("strong", null, c.nome), " ");
+    if (c.modo === "editor") li.append(selo(t("editor")), " ");
     if (c.instalada) {
       li.append(el("span", "status running", "instalada"), el("span", "hint", ` ${c.versao ?? ""}`));
       li.title = c.caminho ?? "";
@@ -1031,14 +1032,11 @@ async function renderIaConfig(forcar = false) {
         }),
       );
     } else if (!c.instalada) {
-      const cmd = el("code", null, c.instalar);
-      li.append(
-        el("br"),
-        el("span", "hint", "Para instalar: "),
-        cmd,
-        botao("Copiar", "link", () => copiar(c.instalar, "Comando copiado.")),
-        botao("Documentação", "link", () => abrirUrl(c.docs)),
-      );
+      li.append(el("br"));
+      if (c.instalar) {
+        li.append(el("span", "hint", "Para instalar: "), el("code", null, c.instalar), botao("Copiar", "link", () => copiar(c.instalar, "Comando copiado.")));
+      }
+      li.append(botao(c.instalar ? "Documentação" : "Baixar no site oficial", "link", () => abrirUrl(c.docs)));
     }
     ul.append(li);
   }
@@ -1090,7 +1088,7 @@ function botaoIa(pasta, classe = "link") {
     };
     const instaladas = IA.clis.filter((c) => c.instalada);
     for (const c of instaladas) {
-      item(c.nome, c.id, false, c.caminho);
+      item(c.modo === "editor" ? `${c.nome} (${t("editor")})` : c.nome, c.id, false, c.caminho);
       if (c.continuar) item(`${c.nome} — ${t("continuar a última conversa")}`, c.id, true);
     }
     if (!instaladas.length) menu.append(el("div", "hint ia-vazio", "Nenhuma CLI de IA encontrada. Veja Configurações → Integração com IA."));

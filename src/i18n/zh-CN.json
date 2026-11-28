@@ -342,5 +342,7 @@
   "Comando copiado.": "命令已复制。",
   "Procurando as CLIs de IA...": "正在查找 AI CLI…",
   "Informe o nome e o executável.": "请输入名称和可执行文件。",
-  "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto": "在终端中、项目文件夹里打开 AI CLI（Claude Code、Codex…）"
+  "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto": "在终端中、项目文件夹里打开 AI CLI（Claude Code、Codex…）",
+  "editor": "编辑器",
+  "Baixar no site oficial": "从官网下载"
 }

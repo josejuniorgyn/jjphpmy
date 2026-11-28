@@ -16,52 +16,115 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// Uma CLI conhecida. As opções foram conferidas no `--help` quando a CLI
-/// estava instalada; sem isso, `continuar` fica `None` (nunca simular).
+/// CLI de terminal ou editor com IA.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Modo {
+    /// Roda no terminal, na pasta do projeto.
+    Terminal,
+    /// Editor (como o VS Code): abre a pasta do projeto nele.
+    Editor,
+}
+
+/// Uma ferramenta conhecida. As opções de "continuar" foram conferidas no
+/// `--help` da versão instalada; sem isso ficam vazias (nunca simular).
 pub struct Catalogo {
     pub id: &'static str,
     pub nome: &'static str,
+    pub modo: Modo,
     /// Nomes do executável (sem extensão).
     pub exes: &'static [&'static str],
-    /// Opção para "Continuar última conversa".
-    pub continuar: Option<&'static str>,
+    /// Pastas de instalação conhecidas, dentro de %LOCALAPPDATA%.
+    pub pastas: &'static [&'static str],
+    /// Argumentos de "Continuar última conversa" (vazio = não tem).
+    pub continuar: &'static [&'static str],
     pub instalar: &'static str,
     pub docs: &'static str,
 }
 
-pub const CATALOGO: [Catalogo; 4] = [
+pub const CATALOGO: [Catalogo; 8] = [
     Catalogo {
         id: "claude",
         nome: "Claude Code",
+        modo: Modo::Terminal,
         exes: &["claude"],
+        pastas: &[],
         // Conferido no `claude --help` (2.1.330): -c, --continue.
-        continuar: Some("--continue"),
+        continuar: &["--continue"],
         instalar: "npm install -g @anthropic-ai/claude-code",
         docs: "https://docs.claude.com/en/docs/claude-code/overview",
     },
     Catalogo {
         id: "codex",
         nome: "Codex CLI",
+        modo: Modo::Terminal,
         exes: &["codex"],
-        continuar: None,
+        // O app Codex da OpenAI instala a CLI aqui.
+        pastas: &[r"Programs\OpenAI\Codex\bin"],
+        // Conferido no `codex resume --help` (0.172.0): --last = a mais recente.
+        continuar: &["resume", "--last"],
         instalar: "npm install -g @openai/codex",
         docs: "https://github.com/openai/codex",
     },
     Catalogo {
+        id: "copilot",
+        nome: "GitHub Copilot CLI",
+        modo: Modo::Terminal,
+        exes: &["copilot"],
+        pastas: &[],
+        // Conferido no `copilot --help` (1.0.114): --continue = a sessão mais recente.
+        continuar: &["--continue"],
+        instalar: "npm install -g @github/copilot",
+        docs: "https://docs.github.com/copilot/how-tos/use-copilot-agents/use-copilot-cli",
+    },
+    Catalogo {
         id: "gemini",
         nome: "Gemini CLI",
+        modo: Modo::Terminal,
         exes: &["gemini"],
-        continuar: None,
+        pastas: &[],
+        continuar: &[],
         instalar: "npm install -g @google/gemini-cli",
         docs: "https://github.com/google-gemini/gemini-cli",
     },
     Catalogo {
         id: "aider",
         nome: "Aider",
+        modo: Modo::Terminal,
         exes: &["aider"],
-        continuar: None,
+        pastas: &[],
+        continuar: &[],
         instalar: "python -m pip install aider-install && aider-install",
         docs: "https://aider.chat/docs/install.html",
+    },
+    Catalogo {
+        id: "antigravity",
+        nome: "Antigravity",
+        modo: Modo::Editor,
+        exes: &["Antigravity", "antigravity"],
+        pastas: &[r"Programs\antigravity", r"Programs\Antigravity"],
+        continuar: &[],
+        instalar: "",
+        docs: "https://antigravity.google",
+    },
+    Catalogo {
+        id: "cursor",
+        nome: "Cursor",
+        modo: Modo::Editor,
+        exes: &["Cursor", "cursor"],
+        pastas: &[r"Programs\cursor"],
+        continuar: &[],
+        instalar: "",
+        docs: "https://cursor.com/downloads",
+    },
+    Catalogo {
+        id: "windsurf",
+        nome: "Windsurf",
+        modo: Modo::Editor,
+        exes: &["Windsurf", "windsurf"],
+        pastas: &[r"Programs\Windsurf"],
+        continuar: &[],
+        instalar: "",
+        docs: "https://windsurf.com/download",
     },
 ];
 
@@ -75,6 +138,8 @@ pub struct CliInfo {
     pub versao: Option<String>,
     /// "exe", "cmd" (shim do npm) ou "ps1".
     pub tipo: Option<String>,
+    /// "terminal" (CLI) ou "editor" (abre a pasta no editor).
+    pub modo: String,
     /// Tem a opção "Continuar última conversa".
     pub continuar: bool,
     pub instalar: String,
@@ -193,19 +258,28 @@ pub fn versao(p: &Path) -> Option<String> {
 pub fn detectar(cfg: &Config, layout: &Layout) -> Deteccao {
     let dirs = pastas(cfg, layout);
     let mut clis = Vec::new();
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     for c in &CATALOGO {
-        let mut achado = c.exes.iter().find_map(|e| procurar(&dirs, e));
+        // Pastas de instalação conhecidas primeiro (o app instala lá, fora do PATH).
+        let extras: Vec<PathBuf> = c.pastas.iter().filter_map(|p| local.as_ref().map(|l| l.join(p))).filter(|p| p.is_dir()).collect();
+        let mut achado = c.exes.iter().find_map(|e| procurar(&extras, e).or_else(|| procurar(&dirs, e)));
         if achado.is_none() && c.id == "claude" {
             achado = claude_do_app();
         }
+        // Editor: a versão vem do arquivo `version` ao lado (rodar o editor abriria uma janela).
+        let versao_de = |p: &Path| match c.modo {
+            Modo::Terminal => versao(p),
+            Modo::Editor => fs::read_to_string(p.with_file_name("version")).ok().map(|v| v.trim().chars().take(40).collect()),
+        };
         clis.push(CliInfo {
             id: c.id.into(),
             nome: c.nome.into(),
             instalada: achado.is_some(),
-            versao: achado.as_deref().and_then(versao),
+            versao: achado.as_deref().and_then(versao_de),
             tipo: achado.as_deref().map(|p| tipo_de(p).to_string()),
+            modo: if c.modo == Modo::Editor { "editor" } else { "terminal" }.into(),
             caminho: achado.map(|p| p.display().to_string()),
-            continuar: c.continuar.is_some(),
+            continuar: !c.continuar.is_empty(),
             instalar: c.instalar.into(),
             docs: c.docs.into(),
             personalizada: false,
@@ -221,6 +295,7 @@ pub fn detectar(cfg: &Config, layout: &Layout) -> Deteccao {
             versao: None,
             tipo: caminho.as_deref().map(|c| tipo_de(c).to_string()),
             caminho: caminho.map(|c| c.display().to_string()),
+            modo: "terminal".into(),
             personalizada: true,
             ..Default::default()
         });
@@ -236,10 +311,12 @@ pub fn detectar(cfg: &Config, layout: &Layout) -> Deteccao {
 pub fn clis(cfg: &Config, layout: &Layout, forcar: bool) -> Deteccao {
     if !forcar {
         let cache: Option<Deteccao> = fs::read(cache_file(layout)).ok().and_then(|b| serde_json::from_slice(&b).ok());
-        // O cache não vale se as personalizadas mudaram.
+        // O cache não vale se as personalizadas ou o catálogo mudaram.
         if let Some(d) = cache.filter(|d| {
             let ids: Vec<&str> = d.clis.iter().filter(|c| c.personalizada).map(|c| c.id.as_str()).collect();
+            let cat: Vec<&str> = d.clis.iter().filter(|c| !c.personalizada).map(|c| c.id.as_str()).collect();
             ids == cfg.ia_personalizadas.iter().map(|p| p.id.as_str()).collect::<Vec<_>>()
+                && cat == CATALOGO.iter().map(|c| c.id).collect::<Vec<_>>()
         }) {
             return d;
         }
@@ -310,9 +387,18 @@ pub fn abrir_terminal(cfg: &Config, layout: &Layout, pasta: &str, cli_id: &str, 
         if let Some(p) = cfg.ia_personalizadas.iter().find(|p| p.id == cli_id) {
             args.extend(p.args.iter().cloned());
         }
+        // Editor (Antigravity, Cursor...): abre a pasta nele, sem terminal. O
+        // caminho vai como argumento do programa (sem shell).
+        if cli.modo == "editor" {
+            Command::new(&caminho)
+                .arg(&dir)
+                .spawn()
+                .map_err(|e| format!("Não foi possível abrir o {}: {e}", cli.nome))?;
+            return Ok(format!("Abrindo {pasta} no {}...", cli.nome));
+        }
         if continuar {
-            if let Some(op) = CATALOGO.iter().find(|c| c.id == cli_id).and_then(|c| c.continuar) {
-                args.push(op.into());
+            if let Some(c) = CATALOGO.iter().find(|c| c.id == cli_id) {
+                args.extend(c.continuar.iter().map(|a| a.to_string()));
             }
         }
         (Some(PathBuf::from(caminho)), args, cli.nome.clone())

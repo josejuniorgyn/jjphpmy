@@ -342,5 +342,7 @@
   "Comando copiado.": "コマンドをコピーしました。",
   "Procurando as CLIs de IA...": "AI CLI を検索中…",
   "Informe o nome e o executável.": "名前と実行ファイルを入力してください。",
-  "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto": "AI CLI（Claude Code、Codex…）をプロジェクトフォルダーのターミナルで開く"
+  "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto": "AI CLI（Claude Code、Codex…）をプロジェクトフォルダーのターミナルで開く",
+  "editor": "エディター",
+  "Baixar no site oficial": "公式サイトからダウンロード"
 }

@@ -342,5 +342,7 @@
   "Comando copiado.": "Comando copiado.",
   "Procurando as CLIs de IA...": "Buscando las CLI de IA...",
   "Informe o nome e o executável.": "Indica el nombre y el ejecutable.",
-  "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto": "Abrir una CLI de IA (Claude Code, Codex...) en el terminal, en la carpeta del proyecto"
+  "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto": "Abrir una CLI de IA (Claude Code, Codex...) en el terminal, en la carpeta del proyecto",
+  "editor": "editor",
+  "Baixar no site oficial": "Descargar del sitio oficial"
 }

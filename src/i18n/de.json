@@ -342,5 +342,7 @@
   "Comando copiado.": "Befehl kopiert.",
   "Procurando as CLIs de IA...": "KI-CLIs werden gesucht...",
   "Informe o nome e o executável.": "Geben Sie Namen und Programm an.",
-  "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto": "Eine KI-CLI (Claude Code, Codex...) im Terminal im Projektordner öffnen"
+  "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto": "Eine KI-CLI (Claude Code, Codex...) im Terminal im Projektordner öffnen",
+  "editor": "Editor",
+  "Baixar no site oficial": "Von der offiziellen Website herunterladen"
 }
