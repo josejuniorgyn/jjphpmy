@@ -859,6 +859,47 @@ async fn painel_ia_diff(app: AppHandle, pasta: String, run_id: String, caminho: 
     .await
 }
 
+/// Execuções recentes de todos os projetos (Monitor de IA).
+#[tauri::command]
+fn painel_ia_recentes(limite: u32) -> Vec<painel::ia_run::Registro> {
+    painel::ia_run::recentes(&Layout::system(), limite.clamp(1, 500) as usize)
+}
+
+#[tauri::command]
+fn painel_ia_modelos() -> Vec<painel::ia_run::Modelo> {
+    painel::ia_run::modelos_salvos(&Layout::system())
+}
+
+#[tauri::command]
+fn painel_ia_save_modelos(lista: Vec<painel::ia_run::Modelo>) -> Result<Vec<painel::ia_run::Modelo>, String> {
+    let layout = Layout::system();
+    painel::ia_run::salvar_modelos(&layout, &lista)?;
+    Ok(painel::ia_run::modelos_salvos(&layout))
+}
+
+/// Alterações não commitadas do projeto (lista ao vivo do Monitor de IA).
+#[tauri::command]
+async fn painel_alteracoes(app: AppHandle, pasta: String) -> Result<Vec<painel::git::Mudanca>, String> {
+    blocking(move || {
+        let (cfg, www) = painel_ctx(&app);
+        let dir = ia_pasta(&www, &pasta)?;
+        let git = painel::git::find(&cfg).ok_or("Git não encontrado. Instale pela aba Pacotes.")?;
+        painel::git::alteracoes(&git, &dir)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn painel_alteracao_diff(app: AppHandle, pasta: String, caminho: String, revelar: bool) -> Result<painel::git::Diff, String> {
+    blocking(move || {
+        let (cfg, www) = painel_ctx(&app);
+        let dir = ia_pasta(&www, &pasta)?;
+        let git = painel::git::find(&cfg).ok_or("Git não encontrado. Instale pela aba Pacotes.")?;
+        painel::git::alteracao_diff(&git, &www, &pasta, &dir, &caminho, revelar)
+    })
+    .await
+}
+
 /// Desfaz o que a IA mudou (tudo ou os caminhos escolhidos). Nunca faz commit.
 #[tauri::command]
 async fn painel_ia_desfazer(app: AppHandle, pasta: String, run_id: String, caminhos: Option<Vec<String>>) -> Result<Vec<String>, String> {
@@ -1573,6 +1614,11 @@ pub fn run() {
             painel_ia_eventos,
             painel_ia_diff,
             painel_ia_desfazer,
+            painel_ia_recentes,
+            painel_ia_modelos,
+            painel_ia_save_modelos,
+            painel_alteracoes,
+            painel_alteracao_diff,
             painel_open_vscode,
             painel_open_folder,
             painel_vscode,

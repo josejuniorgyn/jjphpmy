@@ -496,6 +496,8 @@ pub fn desfazer(git_exe: &Path, dir: &Path, antes: &str, depois: &str, caminhos:
 #[serde(rename_all = "camelCase", default)]
 pub struct Registro {
     pub run_id: String,
+    /// Projeto (id do painel).
+    pub pasta: String,
     /// Unix (s).
     pub data: i64,
     pub cli: String,
@@ -573,6 +575,54 @@ fn registrar(layout: &Layout, pasta: &str, r: &Registro) -> Result<(), String> {
     }
     let texto: String = todos.iter().filter_map(|x| serde_json::to_string(x).ok()).map(|l| l + "\n").collect();
     super::write_atomic(&dir.join("historico.jsonl"), texto.as_bytes())
+}
+
+/// As execuções mais recentes de todos os projetos (Monitor de IA).
+pub fn recentes(layout: &Layout, limite: usize) -> Vec<Registro> {
+    let raiz = layout.dir(&["data", "painel", "ia", "projetos"]);
+    let mut todos: Vec<Registro> = fs::read_dir(&raiz)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| fs::read_to_string(e.path().join("historico.jsonl")).ok())
+        .flat_map(|t| t.lines().filter_map(|l| serde_json::from_str::<Registro>(l).ok()).collect::<Vec<_>>())
+        .filter(|r| !r.pasta.is_empty())
+        .collect();
+    todos.sort_by(|a, b| b.data.cmp(&a.data));
+    todos.truncate(limite);
+    todos
+}
+
+/// Orientação salva para reutilizar (vale para todos os projetos).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Modelo {
+    pub nome: String,
+    pub texto: String,
+}
+
+fn arquivo_modelos(layout: &Layout) -> PathBuf {
+    layout.dir(&["data", "painel", "ia", "modelos.json"])
+}
+
+pub fn modelos_salvos(layout: &Layout) -> Vec<Modelo> {
+    fs::read(arquivo_modelos(layout)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn salvar_modelos(layout: &Layout, lista: &[Modelo]) -> Result<(), String> {
+    if lista.len() > 200 {
+        return Err("No máximo 200 modelos.".into());
+    }
+    for m in lista {
+        if m.nome.trim().is_empty() || m.nome.chars().count() > 80 {
+            return Err("Dê um nome de até 80 caracteres para o modelo.".into());
+        }
+        if m.texto.trim().is_empty() || m.texto.len() > 20_000 {
+            return Err(format!("O modelo \"{}\" precisa de um texto de até 20 mil caracteres.", m.nome));
+        }
+    }
+    let json = serde_json::to_vec_pretty(lista).map_err(|e| e.to_string())?;
+    super::write_atomic(&arquivo_modelos(layout), &json)
 }
 
 /// Eventos de uma execução passada, refeitos a partir do log bruto.
@@ -1049,6 +1099,7 @@ pub fn iniciar(cfg: &Config, layout: &Layout, p: Pedido, confirmado: bool, avisa
         let duracao_ms = comeco.elapsed().as_millis() as u64;
         let reg = Registro {
             run_id: run.id.clone(),
+            pasta: pasta.clone(),
             data: run.inicio,
             cli: cli.clone(),
             cli_nome,
@@ -1235,6 +1286,22 @@ mod tests {
         assert_eq!(buf, b"curta\n");
         buf.clear();
         assert!(!ler_linha(&mut br, &mut buf, 100));
+    }
+
+    #[test]
+    fn recent_runs_and_templates() {
+        let base = temp("recentes");
+        let layout = Layout { base: base.clone() };
+        registrar(&layout, "a", &Registro { run_id: format!("{:020x}", 1), pasta: "a".into(), data: 10, ..Default::default() }).unwrap();
+        registrar(&layout, "b/c", &Registro { run_id: format!("{:020x}", 2), pasta: "b/c".into(), data: 20, ..Default::default() }).unwrap();
+        let r = recentes(&layout, 10);
+        assert_eq!(r.iter().map(|r| r.pasta.as_str()).collect::<Vec<_>>(), vec!["b/c", "a"]);
+        assert_eq!(recentes(&layout, 1).len(), 1);
+        let m = vec![Modelo { nome: "Revisar segurança".into(), texto: "Revise a segurança deste módulo.".into() }];
+        salvar_modelos(&layout, &m).unwrap();
+        assert_eq!(modelos_salvos(&layout), m);
+        assert!(salvar_modelos(&layout, &[Modelo { nome: " ".into(), texto: "x".into() }]).is_err());
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

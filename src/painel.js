@@ -129,6 +129,7 @@ function montarGeral() {
     e.currentTarget.disabled = false;
   }, "Varre todos os projetos de novo");
   status.append(quando, progresso, atualizar);
+  if (!window.PAINEL_WEB) status.append(botao("Monitor de IA", "secondary", () => abrirMonitor(), "Execuções de IA e alterações não commitadas de todos os projetos"));
   topo.append(resumo, status);
   const graf = el("div", "pg-grafico");
   graf.id = "pg-grafico";
@@ -305,6 +306,8 @@ function cartao(p) {
   titulo.append(el("span", null, p.pasta));
   const sujo = pontoSujo(p);
   if (sujo) titulo.append(" ", sujo);
+  const ia = !window.PAINEL_WEB && typeof seloIa === "function" ? seloIa(p.pasta) : null;
+  if (ia) titulo.append(" ", ia);
   c.append(titulo);
   if (p.naoProjeto) {
     c.append(el("p", "hint", "Marcada como \"não é projeto\"."), acoesRapidas(p));
@@ -548,8 +551,9 @@ async function renderProjeto() {
   abas.setAttribute("role", "tablist");
   const conteudo = el("div", "pp-conteudo");
   conteudo.setAttribute("role", "tabpanel");
-  for (const [id, nome] of [["resumo", "Resumo"], ["commits", "Commits"], ["graficos", "Gráficos"], ["arquivos", "Arquivos"], ["semelhantes", "Semelhantes"]]) {
+  for (const [id, nome] of [["resumo", "Resumo"], ["commits", "Commits"], ["graficos", "Gráficos"], ["arquivos", "Arquivos"], ["semelhantes", "Semelhantes"], ["ia", "IA"]]) {
     if ((id === "commits" || id === "graficos") && !p.git.tem) continue;
+    if (id === "ia" && window.PAINEL_WEB) continue;
     // Classe própria (não "tab"): o showTab do main.js mexe em todas as ".tab".
     const b = botao(nome, "pp-aba", () => trocarAba(id));
     b.setAttribute("role", "tab");
@@ -575,6 +579,7 @@ function trocarAba(id, extra) {
   else if (id === "semelhantes") abaSemelhantes(box, extra);
   else if (id === "commits") abaCommits(box);
   else if (id === "arquivos") abaArquivos(box, extra);
+  else if (id === "ia") abaIa(box, extra);
 }
 
 /* ---------- Aba Resumo ---------- */
@@ -768,6 +773,7 @@ function linhaCommit(c) {
       }
       if (!files.length) corpo.append(el("p", "hint", "Commit sem arquivos alterados."));
       corpo.append(lista);
+      if (!window.PAINEL_WEB) corpo.append(botao("Explicar este commit", "link", () => trocarAba("ia", { texto: `Explique o commit \`${c.curto}\` (\`${c.msg}\`): ` }), "Abre a aba IA com o commit citado (não envia)"));
     } catch (err) {
       corpo.replaceChildren(el("p", "error", String(err)));
     }
@@ -929,6 +935,7 @@ async function abrirArquivo(visor, caminho, revelar, pasta) {
   const acoes = el("span", "pp-visor-acoes");
   acoes.append(botao("Copiar caminho", "link", () => copiar(caminho, "Caminho copiado.")));
   acoes.append(botao("Abrir no VS Code", "link", () => abrirVsCode(PAINEL.pasta, caminho, 1)));
+  if (!window.PAINEL_WEB) acoes.append(botao("Perguntar à IA", "link", () => trocarAba("ia", { texto: `Sobre o arquivo \`${caminho}\`: ` }), "Abre a aba IA com o arquivo citado (não envia)"));
   if (f.tipo === "texto" && f.conteudo != null) {
     acoes.append(
       botao(quebraLinha ? "Sem quebra de linha" : "Quebrar linhas", "link", () => {
@@ -1551,6 +1558,7 @@ function renderGraficoResumo() {
 function abrirPainel() {
   if (!$("#painel-geral").childElementCount) montarGeral();
   if (PAINEL.pasta) return; // continua no projeto aberto
+  if (typeof monitorAberto === "function" && monitorAberto()) return;
   renderLista();
   carregarGeral(false);
 }

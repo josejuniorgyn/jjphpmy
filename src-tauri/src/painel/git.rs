@@ -440,6 +440,55 @@ pub fn mascarar_diff(rel: &str, out: String, revelar: bool) -> Diff {
     Diff { texto, truncado, mascarado: false }
 }
 
+/* ---------- Alterações não commitadas (Monitor de IA) ---------- */
+
+/// Saída de `git status --porcelain=v1 -z --untracked-files=all --no-renames`:
+/// "XY caminho\0". Status: "?" novo (não versionado), "A", "D" ou "M".
+pub fn parse_status_z(text: &str) -> Vec<Mudanca> {
+    text.split('\0')
+        .filter(|e| e.len() > 3)
+        .map(|e| {
+            let (xy, caminho) = e.split_at(3);
+            let xy: Vec<char> = xy.chars().collect();
+            let status = if xy.contains(&'?') {
+                "?"
+            } else if xy.contains(&'D') {
+                "D"
+            } else if xy[0] == 'A' {
+                "A"
+            } else {
+                "M"
+            };
+            Mudanca { status: status.into(), caminho: caminho.into(), antigo: None }
+        })
+        .collect()
+}
+
+/// Arquivos alterados e novos na pasta (o .gitignore vale).
+pub fn alteracoes(exe: &Path, dir: &Path) -> Result<Vec<Mudanca>, String> {
+    let out = run(exe, dir, &["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"])?;
+    Ok(parse_status_z(&out))
+}
+
+/// Diff de um arquivo alterado contra o último commit. Arquivo novo vem
+/// inteiro como "+" (até 1 MB). Só arquivos da lista; caminho literal.
+pub fn alteracao_diff(exe: &Path, www: &Path, pasta: &str, dir: &Path, caminho: &str, revelar: bool) -> Result<Diff, String> {
+    let rel = super::valid_rel(caminho)?;
+    let m = alteracoes(exe, dir)?.into_iter().find(|m| m.caminho == rel).ok_or_else(|| format!("{rel} não tem alterações."))?;
+    if m.status == "?" {
+        let p = super::resolver(www, pasta, &rel)?;
+        let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
+        if bytes.len() > 1024 * 1024 || bytes.contains(&0) {
+            return Ok(Diff { texto: format!("(arquivo novo de {} bytes: binário ou grande demais para mostrar)", bytes.len()), truncado: false, mascarado: false });
+        }
+        let texto: String = String::from_utf8_lossy(&bytes).lines().map(|l| format!("+{l}\n")).collect();
+        let n = texto.lines().count();
+        return Ok(mascarar_diff(&rel, format!("--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1,{n} @@\n{texto}"), revelar));
+    }
+    let out = run(exe, dir, &["--literal-pathspecs", "diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--", &rel])?;
+    Ok(mascarar_diff(&rel, out, revelar))
+}
+
 /* ---------- Estatísticas (aba Gráficos) ---------- */
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -599,6 +648,13 @@ mod tests {
         assert_eq!(empty.alteracoes.u, 1);
         assert_eq!(parse_status("## HEAD (no branch)\n").branch, None);
         assert_eq!(parse_status("## dev\n").upstream, None);
+    }
+
+    #[test]
+    fn parses_status_z() {
+        let m = parse_status_z(" M src/a b.php\0?? novo\t\"x\".md\0D  velho.php\0A  add.php\0");
+        let v: Vec<(&str, &str)> = m.iter().map(|m| (m.status.as_str(), m.caminho.as_str())).collect();
+        assert_eq!(v, vec![("M", "src/a b.php"), ("?", "novo\t\"x\".md"), ("D", "velho.php"), ("A", "add.php")]);
     }
 
     #[test]
