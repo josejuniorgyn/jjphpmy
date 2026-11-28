@@ -265,7 +265,7 @@ const CP1252: [char; 32] = [
 
 /// Texto em UTF-8; se não for, lê como Windows-1252 (projetos antigos em PHP).
 /// `cortado`: o arquivo foi lido só até o limite e pode terminar no meio de um caractere.
-fn decode(bytes: &[u8], cortado: bool) -> String {
+pub fn decode(bytes: &[u8], cortado: bool) -> String {
     match std::str::from_utf8(bytes) {
         Ok(s) => s.to_string(),
         Err(e) if cortado && e.error_len().is_none() => String::from_utf8_lossy(&bytes[..e.valid_up_to()]).into_owned(),

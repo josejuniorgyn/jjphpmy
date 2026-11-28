@@ -8,7 +8,9 @@ const IAR = {
   modelos: null, // painel_ia_modelos
   anexados: new Set(), // runIds com canal ligado pelo Monitor
   ultimo: {}, // runId -> última ação ou texto (Monitor)
-  timer: null, // atualização do Monitor
+  timer: null, // tempos do Monitor (1 s)
+  timerScan: null, // alterações dos projetos no Monitor (30 s)
+  abertos: new Set(), // projetos com a lista de alterações aberta no Monitor
 };
 
 const MODOS = {
@@ -59,13 +61,20 @@ function resumoFim(ev) {
 
 /** Markdown da IA: marked + DOMPurify; links externos pelo navegador. */
 function markdownIa(box, texto) {
-  box.innerHTML = window.DOMPurify.sanitize(window.marked.parse(texto));
+  // Texto da IA pode vir de arquivo malicioso: sem imagem remota, formulário,
+  // estilo nem mídia (a webview do app não pode navegar nem vazar dados).
+  box.innerHTML = window.DOMPurify.sanitize(window.marked.parse(texto), {
+    FORBID_TAGS: ["style", "form", "input", "button", "img", "iframe", "video", "audio", "source", "object", "embed", "link", "meta"],
+    FORBID_ATTR: ["style"],
+  });
   for (const a of box.querySelectorAll("a")) {
-    a.addEventListener("click", (e) => {
+    const abrir = (e) => {
       e.preventDefault();
       const href = a.getAttribute("href") || "";
-      if (/^https?:\/\//i.test(href)) abrirUrl(href);
-    });
+      if (e.type === "click" && /^https?:\/\//i.test(href)) abrirUrl(href);
+    };
+    a.addEventListener("click", abrir);
+    a.addEventListener("auxclick", abrir);
   }
   for (const c of box.querySelectorAll("pre code")) window.hljs?.highlightElement(c);
 }
@@ -108,6 +117,7 @@ function paresDiff(texto) {
   let b = 0;
   let del = [];
   let add = [];
+  let emTrecho = false; // cabeçalhos (---, +++, diff...) só antes do primeiro @@
   const soltar = () => {
     for (let i = 0; i < Math.max(del.length, add.length); i++) linhas.push([del[i] ?? null, add[i] ?? null]);
     del = [];
@@ -122,13 +132,17 @@ function paresDiff(texto) {
         b = Number(m[2]);
       }
       linhas.push({ trecho: l });
-    } else if (/^(diff |index |--- |\+\+\+ |new file|deleted file|similarity|rename |old mode|new mode|\\ )/.test(l)) {
+      emTrecho = true;
+    } else if (l.startsWith("diff ")) {
+      soltar();
+      emTrecho = false;
+    } else if (!emTrecho || l.startsWith("\\")) {
       continue;
     } else if (l.startsWith("-")) {
       del.push({ n: a++, t: l.slice(1) });
     } else if (l.startsWith("+")) {
       add.push({ n: b++, t: l.slice(1) });
-    } else if (l.startsWith(" ") || (l === "" && linhas.length)) {
+    } else if (l.startsWith(" ")) {
       soltar();
       linhas.push([{ n: a++, t: l.slice(1) }, { n: b++, t: l.slice(1) }]);
     }
@@ -178,6 +192,7 @@ async function blocoDiff(box, carregar, revelar = false) {
       gravarPref("painel.diffModo", m);
       desenhar();
     });
+    b.dataset.modo = m; // compara pelo modo, não pelo texto (que o i18n traduz)
     barra.append(b);
   }
   box.append(barra);
@@ -190,7 +205,7 @@ async function blocoDiff(box, carregar, revelar = false) {
   const area = el("div", "ia-diff-area");
   box.append(area);
   const desenhar = () => {
-    for (const b of barra.querySelectorAll("button")) b.className = b.textContent === (modoDiff === "lado" ? "Lado a lado" : "Inline") ? "secondary ativo" : "link";
+    for (const b of barra.querySelectorAll("button")) b.className = b.dataset.modo === modoDiff ? "secondary ativo" : "link";
     area.replaceChildren();
     if (!d.texto) {
       area.append(el("p", "hint", "(sem diferenças de texto: arquivo binário ou só mudança de permissão)"));
@@ -224,14 +239,16 @@ function listaArquivosIa(box, arquivos, pasta, opcoes) {
     barra.append(
       botao("Desfazer tudo", "link danger", async () => {
         const lista = arquivos.map((a) => `${a.status} ${a.caminho}`).join("\n");
-        if (!confirm(`Desfazer as alterações da IA nestes arquivos?\n\n${lista}\n\nArquivos criados pela IA serão apagados.`)) return;
+        if (!confirm(`Desfazer as alterações da IA nestes arquivos?\n\n${lista}\n\nArquivos criados pela IA serão apagados. Arquivos que mudaram depois desta execução não são tocados.`)) return;
         await opcoes.desfazer(null);
       }),
     );
   }
   box.append(barra);
   const ul = el("ul", "ia-arquivos");
-  for (const a of arquivos) {
+  const LIMITE = 500;
+  if (arquivos.length > LIMITE) box.append(el("p", "pp-aviso", `Mostrando ${LIMITE} de ${arquivos.length} arquivos (confira o .gitignore: pastas como node_modules não deveriam aparecer).`));
+  for (const a of arquivos.slice(0, LIMITE)) {
     const li = el("li");
     const diff = el("div", "ia-diff");
     diff.hidden = true;
@@ -410,21 +427,25 @@ async function abaIa(box, extra) {
       selModo.disabled = sim;
     };
 
-    // Liga a saída a uma execução (nova ou em andamento).
-    const ligar = (runId) => {
+    // Liga a saída a uma execução (nova ou em andamento). O runId vem no "fim".
+    // Se a aba foi trocada, a saída antiga não está mais na tela: ignora o canal.
+    const ligar = () => {
       saidaBox.replaceChildren();
       resultado.replaceChildren();
       const s = saidaIa(saidaBox, (fim) => {
         rodando(false);
-        mostrarResultado(pasta, runId, fim, s.textos, resultado);
+        mostrarResultado(pasta, fim.runId, fim, s.textos, resultado);
         carregarHistorico();
       });
       const canal = new window.__TAURI__.core.Channel();
-      canal.onmessage = (lote) => s.add(lote);
+      canal.onmessage = (lote) => {
+        if (saidaBox.isConnected) s.add(lote);
+      };
       return canal;
     };
 
     async function enviarIa() {
+      if (enviar.disabled) return; // Ctrl+Enter com uma execução rodando
       const orientacao = area.value.trim();
       if (!orientacao) return toast("Escreva a orientação para a IA.", true);
       let conf = null;
@@ -434,9 +455,10 @@ async function abaIa(box, extra) {
         return toast(err, true);
       }
       if (conf && !confirm(`${conf}\n\nEnviar a orientação?`)) return;
+      if (enviar.disabled) return;
       rodando(true);
       try {
-        const canal = ligar(null);
+        const canal = ligar();
         const runId = await invoke("painel_ia_run", {
           pasta,
           cliId: selCli.value,
@@ -447,7 +469,6 @@ async function abaIa(box, extra) {
           canal,
         });
         saidaBox.dataset.run = runId;
-        resultado.dataset.run = runId;
       } catch (err) {
         rodando(false);
         toast(err, true);
@@ -458,8 +479,7 @@ async function abaIa(box, extra) {
     const ativa = iaAtivaEm(pasta);
     if (ativa) {
       rodando(true);
-      const canal = ligar(ativa.runId);
-      resultado.dataset.run = ativa.runId;
+      const canal = ligar();
       invoke("painel_ia_attach", { runId: ativa.runId, canal }).catch((err) => toast(err, true));
     }
   }
@@ -554,7 +574,9 @@ function caixaMonitor() {
 
 function fecharMonitor() {
   clearInterval(IAR.timer);
+  clearInterval(IAR.timerScan);
   IAR.timer = null;
+  IAR.timerScan = null;
   const box = $("#painel-monitor");
   if (box) {
     box.hidden = true;
@@ -576,17 +598,18 @@ async function abrirMonitor() {
   const box = caixaMonitor();
   box.hidden = false;
   await renderMonitor();
+  if (!monitorAberto()) return; // voltou enquanto carregava
   clearInterval(IAR.timer);
-  // Alterações dos projetos e tempos: atualiza enquanto o Monitor estiver aberto.
+  clearInterval(IAR.timerScan);
+  // Tempos a cada segundo; alterações dos projetos a cada 30 s (varredura incremental).
   IAR.timer = setInterval(() => {
-    if (!monitorAberto() || !$("#painel").classList.contains("active")) return;
-    atualizarTempos();
+    if (monitorAberto() && $("#painel").classList.contains("active")) atualizarTempos();
   }, 1000);
-  IAR.timerScan = IAR.timerScan ?? setInterval(async () => {
+  IAR.timerScan = setInterval(async () => {
     if (!monitorAberto() || !$("#painel").classList.contains("active")) return;
     try {
       PAINEL.dados = await invoke("painel_rescan", { pasta: null });
-      renderBlocosAlteracoes();
+      if (monitorAberto()) renderBlocosAlteracoes();
     } catch {}
   }, 30000);
 }
@@ -739,9 +762,9 @@ function linhaAlteracao(p, n) {
   cab.append(" ", el("span", "pp-branch", p.git.branch ?? "(sem branch)"), " ", selo(n ? `${n} alteração(ões)` : "limpo", n ? "ia-sujo" : "ia-limpo"));
   const corpo = el("div", "ia-alt-corpo");
   corpo.hidden = true;
-  const ver = botao("Alterações", "link", async () => {
-    corpo.hidden = !corpo.hidden;
-    if (corpo.hidden) return;
+  // Fica aberta entre as atualizações do Monitor (a lista é recarregada).
+  const carregar = async () => {
+    corpo.hidden = false;
     corpo.replaceChildren(el("p", "hint", "Carregando..."));
     try {
       const arquivos = await invoke("painel_alteracoes", { pasta: p.pasta });
@@ -752,7 +775,17 @@ function linhaAlteracao(p, n) {
     } catch (err) {
       corpo.replaceChildren(el("p", "error", String(err)));
     }
+  };
+  const ver = botao("Alterações", "link", () => {
+    if (corpo.hidden) {
+      IAR.abertos.add(p.pasta);
+      carregar();
+    } else {
+      IAR.abertos.delete(p.pasta);
+      corpo.hidden = true;
+    }
   });
+  if (IAR.abertos.has(p.pasta)) carregar();
   cab.append(ver, botao("VS Code", "link", () => abrirVsCode(p.pasta)), botao("Abrir", "link", () => {
     fecharMonitor();
     abrirProjeto(p.pasta);

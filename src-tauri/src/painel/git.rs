@@ -446,9 +446,9 @@ pub fn mascarar_diff(rel: &str, out: String, revelar: bool) -> Diff {
 /// "XY caminho\0". Status: "?" novo (não versionado), "A", "D" ou "M".
 pub fn parse_status_z(text: &str) -> Vec<Mudanca> {
     text.split('\0')
-        .filter(|e| e.len() > 3)
-        .map(|e| {
-            let (xy, caminho) = e.split_at(3);
+        .filter_map(|e| Some((e.get(..3)?, e.get(3..)?)))
+        .filter(|(_, caminho)| !caminho.is_empty())
+        .map(|(xy, caminho)| {
             let xy: Vec<char> = xy.chars().collect();
             let status = if xy.contains(&'?') {
                 "?"
@@ -477,11 +477,17 @@ pub fn alteracao_diff(exe: &Path, www: &Path, pasta: &str, dir: &Path, caminho: 
     let m = alteracoes(exe, dir)?.into_iter().find(|m| m.caminho == rel).ok_or_else(|| format!("{rel} não tem alterações."))?;
     if m.status == "?" {
         let p = super::resolver(www, pasta, &rel)?;
-        let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
-        if bytes.len() > 1024 * 1024 || bytes.contains(&0) {
-            return Ok(Diff { texto: format!("(arquivo novo de {} bytes: binário ou grande demais para mostrar)", bytes.len()), truncado: false, mascarado: false });
+        // Confere o tamanho antes de ler (um dump ou vídeo novo não vai para a memória).
+        let tam = std::fs::metadata(&p).map_err(|e| e.to_string())?.len();
+        if tam > 1024 * 1024 {
+            return Ok(Diff { texto: format!("(arquivo novo de {tam} bytes: grande demais para mostrar)"), truncado: false, mascarado: false });
         }
-        let texto: String = String::from_utf8_lossy(&bytes).lines().map(|l| format!("+{l}\n")).collect();
+        let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
+        if bytes.contains(&0) {
+            return Ok(Diff { texto: format!("(arquivo novo binário de {tam} bytes)"), truncado: false, mascarado: false });
+        }
+        let conteudo = super::files::decode(&bytes, false);
+        let texto: String = conteudo.lines().map(|l| format!("+{l}\n")).collect();
         let n = texto.lines().count();
         return Ok(mascarar_diff(&rel, format!("--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1,{n} @@\n{texto}"), revelar));
     }

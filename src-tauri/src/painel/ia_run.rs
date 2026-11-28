@@ -166,6 +166,7 @@ pub enum Evento {
     /// Fim: status "ok", "erro", "parado" ou "tempo"; arquivos alterados (git).
     #[serde(rename_all = "camelCase")]
     Fim {
+        run_id: String,
         status: String,
         duracao_ms: u64,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -409,6 +410,20 @@ pub fn diff(git_exe: &Path, dir: &Path, antes: &str, depois: &str, caminho: &str
     Ok(git::mascarar_diff(&rel, out, revelar))
 }
 
+/// O arquivo na pasta está como na árvore `arvore`? (Fora da árvore: não
+/// pode existir. Dentro: mesmo blob do git.)
+fn igual_a(git_exe: &Path, dir: &Path, arvore: &str, caminho: &str) -> bool {
+    let Ok(rel) = super::valid_rel(caminho) else { return false };
+    let existe = dir.join(rel.replace('/', "\\")).is_file();
+    let alvo = format!("{arvore}:{rel}");
+    match git::run_any(git_exe, dir, &["rev-parse", "--verify", "--quiet", &alvo]) {
+        Ok((0, blob)) => {
+            existe && matches!(git::run_any(git_exe, dir, &["hash-object", "--", &rel]), Ok((0, h)) if h.trim() == blob.trim())
+        }
+        _ => !existe,
+    }
+}
+
 /// `p` (que pode não existir) fica dentro de `base`? Confere o pai que existe.
 fn dentro(base: &Path, p: &Path) -> bool {
     let mut atual = Some(p);
@@ -432,8 +447,29 @@ pub fn desfazer(git_exe: &Path, dir: &Path, antes: &str, depois: &str, caminhos:
         None => todas.iter().collect(),
         Some(c) => todas.iter().filter(|m| c.contains(&m.caminho)).collect(),
     };
+    // Já desfeitos (iguais ao "antes") ficam como feitos. Os outros só se ainda
+    // estão como a IA deixou: senão o Desfazer apagaria trabalho posterior.
+    let mut ja_feitos = Vec::new();
+    let mut pendentes = Vec::new();
+    let mut mudaram = Vec::new();
+    for m in escolhidas {
+        if igual_a(git_exe, dir, antes, &m.caminho) {
+            ja_feitos.push(m.caminho.clone());
+        } else if igual_a(git_exe, dir, depois, &m.caminho) {
+            pendentes.push(m);
+        } else {
+            mudaram.push(m.caminho.clone());
+        }
+    }
+    let escolhidas = pendentes;
+    if !mudaram.is_empty() {
+        return Err(format!(
+            "Estes arquivos mudaram depois da execução da IA e não foram desfeitos (para não perder esse trabalho): {}. Desfaça só os outros ou reverta estes à mão.",
+            mudaram.join(", ")
+        ));
+    }
     let mut restaurar = Vec::new();
-    let mut feitos = Vec::new();
+    let mut feitos = ja_feitos;
     let mut erros = Vec::new();
     for m in &escolhidas {
         let rel = match super::valid_rel(&m.caminho) {
@@ -584,9 +620,21 @@ pub fn recentes(layout: &Layout, limite: usize) -> Vec<Registro> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|e| fs::read_to_string(e.path().join("historico.jsonl")).ok())
-        .flat_map(|t| t.lines().filter_map(|l| serde_json::from_str::<Registro>(l).ok()).collect::<Vec<_>>())
-        .filter(|r| !r.pasta.is_empty())
+        .filter_map(|e| {
+            let nome = e.file_name().to_string_lossy().replace("%2F", "/").replace("%25", "%");
+            fs::read_to_string(e.path().join("historico.jsonl")).ok().map(|t| (nome, t))
+        })
+        .flat_map(|(nome, t)| {
+            t.lines()
+                .filter_map(|l| serde_json::from_str::<Registro>(l).ok())
+                .map(|mut r| {
+                    if r.pasta.is_empty() {
+                        r.pasta = nome.clone();
+                    }
+                    r
+                })
+                .collect::<Vec<_>>()
+        })
         .collect();
     todos.sort_by(|a, b| b.data.cmp(&a.data));
     todos.truncate(limite);
@@ -636,6 +684,7 @@ pub fn eventos_do_log(layout: &Layout, pasta: &str, run_id: &str, dir: &Path) ->
     let log = fs::read_to_string(pasta_hist(layout, pasta).join(format!("{run_id}.log"))).unwrap_or_default();
     let mut ev: Vec<Evento> = log.lines().flat_map(|l| parse_linha(formato, dir, l).eventos).collect();
     ev.push(Evento::Fim {
+        run_id: reg.run_id.clone(),
         status: reg.status.clone(),
         duracao_ms: reg.duracao_ms,
         custo_usd: reg.custo_usd,
@@ -1119,7 +1168,7 @@ pub fn iniciar(cfg: &Config, layout: &Layout, p: Pedido, confirmado: bool, avisa
             run.push(vec![Evento::Erro { texto: e }]);
         }
         let n = arquivos.len();
-        run.push(vec![Evento::Fim { status: status.into(), duracao_ms, custo_usd: reg.custo_usd, tokens: reg.tokens, arquivos }]);
+        run.push(vec![Evento::Fim { run_id: run.id.clone(), status: status.into(), duracao_ms, custo_usd: reg.custo_usd, tokens: reg.tokens, arquivos }]);
         run.estado.lock().unwrap_or_else(|e| e.into_inner()).status = Some(status.into());
         run.flush();
         avisar(Aviso::Terminou { pasta: pasta.clone(), status: status.into(), arquivos: n });
@@ -1363,6 +1412,10 @@ mod tests {
         assert!(diff(&git, &dir, &antes, &depois, "*", false).is_err());
         assert!(diff(&git, &dir, &antes, &depois, "d.php", false).is_err());
 
+        // Arquivo mexido depois da IA: o Desfazer recusa (não perde esse trabalho).
+        fs::write(dir.join("a.php"), "a mexido depois\n").unwrap();
+        assert!(desfazer(&git, &dir, &antes, &depois, None).unwrap_err().contains("a.php"));
+        fs::write(dir.join("a.php"), "a da IA\n").unwrap();
         // Desfazer só um arquivo, depois o resto.
         assert_eq!(desfazer(&git, &dir, &antes, &depois, Some(&["a.php".to_string(), "fora.php".to_string()])).unwrap(), vec!["a.php"]);
         assert_eq!(fs::read_to_string(dir.join("a.php")).unwrap().replace("\r\n", "\n"), "a original\n");
