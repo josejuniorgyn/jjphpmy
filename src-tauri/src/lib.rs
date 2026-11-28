@@ -674,6 +674,39 @@ fn painel_vscode() -> Option<String> {
     painel::acoes::find_code_cmd().map(|p| p.display().to_string())
 }
 
+/* Integração com IA, nível 1 (só no app). */
+
+/// CLIs de IA detectadas (cache; `forcar` = "Detectar novamente").
+#[tauri::command]
+async fn painel_ia_clis(app: AppHandle, forcar: bool) -> Result<painel::ia::Deteccao, String> {
+    blocking(move || Ok(painel::ia::clis(&painel_ctx(&app).0, &Layout::system(), forcar))).await
+}
+
+/// Grava as CLIs personalizadas (Configurações) e detecta de novo.
+#[tauri::command]
+async fn painel_ia_save_custom(app: AppHandle, lista: Vec<config::CliPersonalizada>) -> Result<painel::ia::Deteccao, String> {
+    blocking(move || {
+        for p in &lista {
+            painel::ia::valida_personalizada(p)?;
+        }
+        let cfg = {
+            let state = app.state::<AppState>();
+            let mut cfg = state.config.lock().unwrap();
+            cfg.ia_personalizadas = lista;
+            cfg.save()?;
+            cfg.clone()
+        };
+        Ok(painel::ia::detectar(&cfg, &Layout::system()))
+    })
+    .await
+}
+
+/// "Abrir com IA": a CLI (ou só o terminal, `cli_id = "terminal"`) na pasta do projeto.
+#[tauri::command]
+async fn painel_ia_open_terminal(app: AppHandle, pasta: String, cli_id: String, continuar: bool) -> Result<String, String> {
+    blocking(move || painel::ia::abrir_terminal(&painel_ctx(&app).0, &Layout::system(), &pasta, &cli_id, continuar)).await
+}
+
 #[tauri::command]
 async fn painel_find(app: AppHandle, pasta: String, termo: String) -> Result<Vec<String>, String> {
     blocking(move || painel::files::find(&painel_ctx(&app).1, &pasta, &termo)).await
@@ -1356,6 +1389,9 @@ pub fn run() {
             painel_file,
             painel_find,
             painel_stats,
+            painel_ia_clis,
+            painel_ia_save_custom,
+            painel_ia_open_terminal,
             painel_open_vscode,
             painel_open_folder,
             painel_vscode,

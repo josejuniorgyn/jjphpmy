@@ -293,7 +293,7 @@ function acoesRapidas(p) {
   if (p.httpsUrl) box.append(botao("https", "link", () => abrirUrl(p.httpsUrl), p.httpsUrl));
   box.append(botao("VS Code", "link", () => abrirVsCode(p.pasta), "Abrir o projeto no VS Code"));
   // Na página web não dá para abrir o Explorer.
-  if (!window.PAINEL_WEB) box.append(botao("Pasta", "link", () => abrirPasta(p.pasta), "Abrir a pasta no Explorer"));
+  if (!window.PAINEL_WEB) box.append(botao("Pasta", "link", () => abrirPasta(p.pasta), "Abrir a pasta no Explorer"), botaoIa(p.pasta));
   box.append(botao("Não é projeto", "link", () => marcarProjeto(p.pasta, false), "Esconder esta pasta do painel (dá para desfazer)"));
   return box;
 }
@@ -527,7 +527,7 @@ async function renderProjeto() {
   }
   const nativas = el("div", "inline-actions");
   nativas.append(botao("Abrir no VS Code", "secondary", () => abrirVsCode(p.pasta)));
-  if (!window.PAINEL_WEB) nativas.append(botao("Abrir pasta", "secondary", () => abrirPasta(p.pasta)));
+  if (!window.PAINEL_WEB) nativas.append(botao("Abrir pasta", "secondary", () => abrirPasta(p.pasta)), botaoIa(p.pasta, "secondary"));
   topo.append(nativas);
   topo.append(
     botao("Atualizar este projeto", "secondary", async (e) => {
@@ -993,6 +993,123 @@ function abrirPasta(pasta) {
   invoke("painel_open_folder", { pasta }).catch((err) => toast(err, true));
 }
 
+/* ---------- Integração com IA (nível 1, só no app) ---------- */
+
+let IA = { clis: [] };
+
+async function carregarIa(forcar = false) {
+  try {
+    IA = await invoke("painel_ia_clis", { forcar });
+  } catch (err) {
+    toast(err, true);
+  }
+  return IA;
+}
+
+/** Configurações → Integração com IA. */
+async function renderIaConfig(forcar = false) {
+  const ul = $("#ia-clis");
+  if (!ul) return;
+  ul.replaceChildren(el("li", "hint", "Procurando as CLIs de IA..."));
+  await carregarIa(forcar);
+  ul.replaceChildren();
+  for (const c of IA.clis) {
+    const li = el("li");
+    li.append(el("strong", null, c.nome), " ");
+    if (c.instalada) {
+      li.append(el("span", "status running", "instalada"), el("span", "hint", ` ${c.versao ?? ""}`));
+      li.title = c.caminho ?? "";
+    } else {
+      li.append(el("span", "status stopped", "não instalada"));
+    }
+    if (c.personalizada) {
+      li.append(
+        " ",
+        botao("Remover", "link danger", async () => {
+          const lista = (config.iaPersonalizadas ?? []).filter((p) => p.id !== c.id);
+          await salvarIaPersonalizadas(lista);
+        }),
+      );
+    } else if (!c.instalada) {
+      const cmd = el("code", null, c.instalar);
+      li.append(
+        el("br"),
+        el("span", "hint", "Para instalar: "),
+        cmd,
+        botao("Copiar", "link", () => copiar(c.instalar, "Comando copiado.")),
+        botao("Documentação", "link", () => abrirUrl(c.docs)),
+      );
+    }
+    ul.append(li);
+  }
+}
+
+async function salvarIaPersonalizadas(lista) {
+  try {
+    IA = await invoke("painel_ia_save_custom", { lista });
+    config.iaPersonalizadas = lista;
+    await renderIaConfig(false);
+  } catch (err) {
+    toast(err, true);
+  }
+}
+
+function ligarIaConfig() {
+  $("#btn-ia-detectar")?.addEventListener("click", () => renderIaConfig(true));
+  $("#btn-ia-adicionar")?.addEventListener("click", async () => {
+    const nome = $("#ia-nome").value.trim();
+    const exe = $("#ia-exe").value.trim();
+    if (!nome || !exe) return toast("Informe o nome e o executável.", true);
+    const id = nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "cli";
+    const args = $("#ia-args").value.trim().split(/\s+/).filter(Boolean);
+    const lista = [...(config.iaPersonalizadas ?? []).filter((p) => p.id !== id), { id, nome, exe, args }];
+    await salvarIaPersonalizadas(lista);
+    $("#ia-nome").value = $("#ia-exe").value = $("#ia-args").value = "";
+  });
+  document.querySelector('.tab[data-tab="configuracoes"]')?.addEventListener("click", () => renderIaConfig(false));
+}
+
+/** Menu "Abrir com IA ▾" (card e cabeçalho do projeto). */
+function botaoIa(pasta, classe = "link") {
+  const b = botao("Abrir com IA ▾", classe, async (e) => {
+    document.querySelector(".ia-menu")?.remove();
+    if (!IA.clis.length) await carregarIa(false);
+    const menu = el("div", "ia-menu");
+    menu.setAttribute("role", "menu");
+    const item = (texto, cli, continuar, titulo) => {
+      const i = botao(texto, "ia-item", async () => {
+        menu.remove();
+        try {
+          toast(await invoke("painel_ia_open_terminal", { pasta, cliId: cli, continuar }));
+        } catch (err) {
+          toast(err, true);
+        }
+      }, titulo);
+      i.setAttribute("role", "menuitem");
+      menu.append(i);
+    };
+    const instaladas = IA.clis.filter((c) => c.instalada);
+    for (const c of instaladas) {
+      item(c.nome, c.id, false, c.caminho);
+      if (c.continuar) item(`${c.nome} — ${t("continuar a última conversa")}`, c.id, true);
+    }
+    if (!instaladas.length) menu.append(el("div", "hint ia-vazio", "Nenhuma CLI de IA encontrada. Veja Configurações → Integração com IA."));
+    item("Terminal simples", "terminal", false, "Só o terminal na pasta do projeto");
+    const r = e.currentTarget.getBoundingClientRect();
+    menu.style.left = `${Math.min(r.left + window.scrollX, window.innerWidth - 300)}px`;
+    menu.style.top = `${r.bottom + window.scrollY + 4}px`;
+    document.body.append(menu);
+    setTimeout(() => document.addEventListener("click", function fechar(ev) {
+      if (!menu.contains(ev.target)) {
+        menu.remove();
+        document.removeEventListener("click", fechar);
+      }
+    }), 0);
+  }, "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto");
+  b.setAttribute("aria-haspopup", "menu");
+  return b;
+}
+
 /* ---------- Aba Semelhantes e famílias ---------- */
 
 const NIVEIS = { origem: "Mesma origem", muito: "Muito semelhante", semelhante: "Semelhante" };
@@ -1438,6 +1555,7 @@ function abrirPainel() {
 }
 
 document.querySelector('.tab[data-tab="painel"]').addEventListener("click", abrirPainel);
+if (!window.PAINEL_WEB) ligarIaConfig();
 
 // Atalho "/": foca a busca do painel geral.
 document.addEventListener("keydown", (e) => {

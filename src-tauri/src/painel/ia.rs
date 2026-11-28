@@ -1,0 +1,411 @@
+//! Integração com IA, nível 1: abrir a CLI de IA que o usuário já instalou e
+//! autenticou (Claude Code, Codex, Gemini CLI, Aider ou uma personalizada) no
+//! terminal, já na pasta do projeto.
+//!
+//! O JJPHPMY nunca instala, autentica nem guarda chaves de IA. Nenhum texto
+//! livre vindo da interface entra numa linha de comando: a interface manda só
+//! o nome do projeto e o id da CLI. O comando vai num arquivo de início gerado
+//! aqui (`data\painel\ia\abrir.cmd`), e a pasta do projeto é o diretório de trabalho.
+
+use crate::confgen::Layout;
+use crate::config::{CliPersonalizada, Config};
+use crate::installer::hidden;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Uma CLI conhecida. As opções foram conferidas no `--help` quando a CLI
+/// estava instalada; sem isso, `continuar` fica `None` (nunca simular).
+pub struct Catalogo {
+    pub id: &'static str,
+    pub nome: &'static str,
+    /// Nomes do executável (sem extensão).
+    pub exes: &'static [&'static str],
+    /// Opção para "Continuar última conversa".
+    pub continuar: Option<&'static str>,
+    pub instalar: &'static str,
+    pub docs: &'static str,
+}
+
+pub const CATALOGO: [Catalogo; 4] = [
+    Catalogo {
+        id: "claude",
+        nome: "Claude Code",
+        exes: &["claude"],
+        // Conferido no `claude --help` (2.1.330): -c, --continue.
+        continuar: Some("--continue"),
+        instalar: "npm install -g @anthropic-ai/claude-code",
+        docs: "https://docs.claude.com/en/docs/claude-code/overview",
+    },
+    Catalogo {
+        id: "codex",
+        nome: "Codex CLI",
+        exes: &["codex"],
+        continuar: None,
+        instalar: "npm install -g @openai/codex",
+        docs: "https://github.com/openai/codex",
+    },
+    Catalogo {
+        id: "gemini",
+        nome: "Gemini CLI",
+        exes: &["gemini"],
+        continuar: None,
+        instalar: "npm install -g @google/gemini-cli",
+        docs: "https://github.com/google-gemini/gemini-cli",
+    },
+    Catalogo {
+        id: "aider",
+        nome: "Aider",
+        exes: &["aider"],
+        continuar: None,
+        instalar: "python -m pip install aider-install && aider-install",
+        docs: "https://aider.chat/docs/install.html",
+    },
+];
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CliInfo {
+    pub id: String,
+    pub nome: String,
+    pub instalada: bool,
+    pub caminho: Option<String>,
+    pub versao: Option<String>,
+    /// "exe", "cmd" (shim do npm) ou "ps1".
+    pub tipo: Option<String>,
+    /// Tem a opção "Continuar última conversa".
+    pub continuar: bool,
+    pub instalar: String,
+    pub docs: String,
+    pub personalizada: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Deteccao {
+    pub detectado_em: i64,
+    pub clis: Vec<CliInfo>,
+}
+
+fn ia_dir(layout: &Layout) -> PathBuf {
+    layout.dir(&["data", "painel", "ia"])
+}
+
+fn cache_file(layout: &Layout) -> PathBuf {
+    ia_dir(layout).join("clis.json")
+}
+
+/// Pastas onde procurar: o PATH do JJPHPMY (com PHP, Node, Git), o PATH do
+/// processo, o npm global e as pastas de instalação conhecidas.
+fn pastas(cfg: &Config, layout: &Layout) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for (k, v) in crate::services::child_env(cfg, layout) {
+        if k == "PATH" {
+            out.extend(std::env::split_paths(&v));
+        }
+    }
+    let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    out.extend(env("APPDATA").map(|d| d.join("npm")));
+    out.extend(env("USERPROFILE").map(|d| d.join(".local").join("bin")));
+    out.extend(env("LOCALAPPDATA").map(|d| d.join("Programs")));
+    let mut vistos = std::collections::HashSet::new();
+    out.retain(|p| vistos.insert(p.to_string_lossy().to_lowercase()) && p.is_dir());
+    out
+}
+
+/// O Claude Code que vem dentro do app Claude para desktop
+/// (`%LOCALAPPDATA%\Claude-Data\*\claude-code\{versão}\*\claude.exe`), a versão mais nova.
+fn claude_do_app() -> Option<PathBuf> {
+    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Claude-Data");
+    let mut achados: Vec<(Vec<u64>, PathBuf)> = Vec::new();
+    for inst in fs::read_dir(base).ok()?.flatten() {
+        for ver in fs::read_dir(inst.path().join("claude-code")).into_iter().flatten().flatten() {
+            for h in fs::read_dir(ver.path()).into_iter().flatten().flatten() {
+                let exe = h.path().join("claude.exe");
+                if exe.is_file() {
+                    let v = crate::versions::version_key(&ver.file_name().to_string_lossy());
+                    achados.push((v, exe));
+                }
+            }
+        }
+    }
+    achados.sort();
+    achados.pop().map(|(_, p)| p)
+}
+
+/// Primeiro executável `nome` (.exe, .cmd, .bat ou .ps1) nas pastas.
+fn procurar(pastas: &[PathBuf], nome: &str) -> Option<PathBuf> {
+    pastas.iter().find_map(|d| ["exe", "cmd", "bat", "ps1"].iter().map(|e| d.join(format!("{nome}.{e}"))).find(|p| p.is_file()))
+}
+
+fn tipo_de(p: &Path) -> &'static str {
+    match p.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref() {
+        Some("cmd") | Some("bat") => "cmd",
+        Some("ps1") => "ps1",
+        _ => "exe",
+    }
+}
+
+/// `--version` com limite de 5 s, sem janela. Só caminhos achados no disco e
+/// o argumento fixo `--version` (nada vindo da interface).
+pub fn versao(p: &Path) -> Option<String> {
+    let mut cmd = match tipo_de(p) {
+        "cmd" => {
+            let mut c = Command::new("cmd.exe");
+            c.args(["/D", "/C"]).arg(p).arg("--version");
+            c
+        }
+        "ps1" => {
+            let mut c = Command::new("powershell.exe");
+            c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(p).arg("--version");
+            c
+        }
+        _ => {
+            let mut c = Command::new(p);
+            c.arg("--version");
+            c
+        }
+    };
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut child = hidden(&mut cmd).spawn().ok()?;
+    let job = crate::services::Job::new().ok()?;
+    job.assign(&child);
+    let fim = Instant::now() + Duration::from_secs(5);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() > fim => {
+                job.terminate();
+                return None;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => return None,
+        }
+    }
+    let out = child.wait_with_output().ok()?;
+    let txt = String::from_utf8_lossy(&out.stdout);
+    txt.lines().map(str::trim).find(|l| !l.is_empty()).map(|l| l.chars().take(80).collect())
+}
+
+/// Procura as CLIs do catálogo e as personalizadas e grava o cache.
+pub fn detectar(cfg: &Config, layout: &Layout) -> Deteccao {
+    let dirs = pastas(cfg, layout);
+    let mut clis = Vec::new();
+    for c in &CATALOGO {
+        let mut achado = c.exes.iter().find_map(|e| procurar(&dirs, e));
+        if achado.is_none() && c.id == "claude" {
+            achado = claude_do_app();
+        }
+        clis.push(CliInfo {
+            id: c.id.into(),
+            nome: c.nome.into(),
+            instalada: achado.is_some(),
+            versao: achado.as_deref().and_then(versao),
+            tipo: achado.as_deref().map(|p| tipo_de(p).to_string()),
+            caminho: achado.map(|p| p.display().to_string()),
+            continuar: c.continuar.is_some(),
+            instalar: c.instalar.into(),
+            docs: c.docs.into(),
+            personalizada: false,
+        });
+    }
+    for p in &cfg.ia_personalizadas {
+        let exe = PathBuf::from(&p.exe);
+        let caminho = if exe.is_absolute() { exe.is_file().then_some(exe) } else { procurar(&dirs, p.exe.trim_end_matches(".exe")) };
+        clis.push(CliInfo {
+            id: p.id.clone(),
+            nome: p.nome.clone(),
+            instalada: caminho.is_some(),
+            versao: None,
+            tipo: caminho.as_deref().map(|c| tipo_de(c).to_string()),
+            caminho: caminho.map(|c| c.display().to_string()),
+            personalizada: true,
+            ..Default::default()
+        });
+    }
+    let d = Deteccao { detectado_em: super::now(), clis };
+    if let Ok(json) = serde_json::to_vec_pretty(&d) {
+        let _ = super::write_atomic(&cache_file(layout), &json);
+    }
+    d
+}
+
+/// Cache da detecção (ou detecta agora, se não houver).
+pub fn clis(cfg: &Config, layout: &Layout, forcar: bool) -> Deteccao {
+    if !forcar {
+        let cache: Option<Deteccao> = fs::read(cache_file(layout)).ok().and_then(|b| serde_json::from_slice(&b).ok());
+        // O cache não vale se as personalizadas mudaram.
+        if let Some(d) = cache.filter(|d| {
+            let ids: Vec<&str> = d.clis.iter().filter(|c| c.personalizada).map(|c| c.id.as_str()).collect();
+            ids == cfg.ia_personalizadas.iter().map(|p| p.id.as_str()).collect::<Vec<_>>()
+        }) {
+            return d;
+        }
+    }
+    detectar(cfg, layout)
+}
+
+/// Confere uma CLI personalizada digitada em Configurações.
+pub fn valida_personalizada(p: &CliPersonalizada) -> Result<(), String> {
+    let id_ok = !p.id.is_empty() && p.id.len() <= 40 && p.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    if !id_ok || CATALOGO.iter().any(|c| c.id == p.id) || p.id == "terminal" {
+        return Err(format!("Identificador inválido: {}", p.id));
+    }
+    if p.nome.trim().is_empty() || p.nome.len() > 60 {
+        return Err("Dê um nome de até 60 caracteres para a CLI.".into());
+    }
+    if p.exe.trim().is_empty() || p.exe.contains(['"', '\n', '\r', '%', '!']) {
+        return Err("Executável inválido.".into());
+    }
+    if p.args.iter().any(|a| a.contains(['\n', '\r', '%', '!'])) {
+        return Err("Os argumentos não podem ter %, ! nem quebra de linha.".into());
+    }
+    Ok(())
+}
+
+/// Argumento para um .cmd: entre aspas se tiver espaço ou caractere do cmd.
+fn arg_cmd(a: &str) -> String {
+    if a.is_empty() || a.contains([' ', '&', '|', '<', '>', '^', '(', ')', ',', ';', '=']) {
+        format!("\"{}\"", a.replace('"', ""))
+    } else {
+        a.to_string()
+    }
+}
+
+/// Conteúdo do `abrir.cmd`: PATH/PHPRC do JJPHPMY e a CLI. A pasta do projeto
+/// não entra no arquivo (é o diretório de trabalho do terminal).
+pub fn script_cmd(env: &[(String, String)], exe: Option<&Path>, args: &[String]) -> Result<String, String> {
+    let mut s = String::from("@echo off\r\nrem Gerado pelo JJPHPMY (Abrir com IA). Regravado a cada uso.\r\n");
+    for (k, v) in env {
+        // % vira %% para o cmd não expandir; aspas no set protegem & e |.
+        s.push_str(&format!("set \"{k}={}\"\r\n", v.replace('%', "%%").replace('"', "")));
+    }
+    if let Some(exe) = exe {
+        let e = exe.to_string_lossy();
+        if e.contains(['"', '%', '!', '\n', '\r']) {
+            return Err(format!("Caminho da CLI inválido: {e}"));
+        }
+        let extra: Vec<String> = args.iter().map(|a| arg_cmd(a)).collect();
+        s.push_str(&format!("call \"{e}\" {}\r\n", extra.join(" ")));
+    }
+    Ok(s)
+}
+
+/// Abre o terminal na pasta do projeto rodando a CLI (`cli_id = "terminal"`:
+/// só o terminal). Windows Terminal se existir; senão, uma janela do cmd.
+pub fn abrir_terminal(cfg: &Config, layout: &Layout, pasta: &str, cli_id: &str, continuar: bool) -> Result<String, String> {
+    let dir = super::resolver(Path::new(&cfg.settings.document_root), pasta, "")?;
+    let dir = PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\"));
+    let (exe, args, nome): (Option<PathBuf>, Vec<String>, String) = if cli_id == "terminal" {
+        (None, vec![], "Terminal".into())
+    } else {
+        let d = clis(cfg, layout, false);
+        let cli = d.clis.iter().find(|c| c.id == cli_id).ok_or_else(|| format!("CLI desconhecida: {cli_id}"))?;
+        let caminho = cli.caminho.clone().filter(|_| cli.instalada).ok_or_else(|| {
+            format!("{} não encontrado. Instale ({}) e clique em \"Detectar novamente\" em Configurações.", cli.nome, cli.instalar)
+        })?;
+        let mut args: Vec<String> = Vec::new();
+        if let Some(p) = cfg.ia_personalizadas.iter().find(|p| p.id == cli_id) {
+            args.extend(p.args.iter().cloned());
+        }
+        if continuar {
+            if let Some(op) = CATALOGO.iter().find(|c| c.id == cli_id).and_then(|c| c.continuar) {
+                args.push(op.into());
+            }
+        }
+        (Some(PathBuf::from(caminho)), args, cli.nome.clone())
+    };
+    let env = crate::services::child_env(cfg, layout);
+    let script = script_cmd(&env, exe.as_deref(), &args)?;
+    let arquivo = ia_dir(layout).join("abrir.cmd");
+    fs::create_dir_all(ia_dir(layout)).map_err(|e| e.to_string())?;
+    fs::write(&arquivo, script).map_err(|e| format!("Não foi possível gravar {}: {e}", arquivo.display()))?;
+
+    // Windows Terminal: o ";" separa comandos nele, então pasta com ";" usa o cmd.
+    let wt = std::env::var_os("LOCALAPPDATA")
+        .map(|d| PathBuf::from(d).join(r"Microsoft\WindowsApps\wt.exe"))
+        .filter(|p| p.exists());
+    if let Some(wt) = wt.filter(|_| !dir.to_string_lossy().contains(';')) {
+        Command::new(wt)
+            .arg("-d")
+            .arg(&dir)
+            .args(["cmd.exe", "/k"])
+            .arg(&arquivo)
+            .spawn()
+            .map_err(|e| format!("Não foi possível abrir o Windows Terminal: {e}"))?;
+    } else {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NEW_CONSOLE: u32 = 0x10;
+            Command::new("cmd.exe")
+                .arg("/k")
+                .arg(&arquivo)
+                .current_dir(&dir)
+                .creation_flags(CREATE_NEW_CONSOLE)
+                .spawn()
+                .map_err(|e| format!("Não foi possível abrir o terminal: {e}"))?;
+        }
+    }
+    Ok(format!("Abrindo {nome} em {pasta}..."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_fake_clis_and_versions() {
+        let dir = std::env::temp_dir().join("jjphpmy-ia-detect");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        // Shim no formato do npm (um .cmd) que imprime a versão.
+        fs::write(dir.join("gemini.cmd"), "@echo off\r\necho 0.9.1\r\n").unwrap();
+        assert_eq!(procurar(&[dir.clone()], "gemini").unwrap().file_name().unwrap(), "gemini.cmd");
+        assert!(procurar(&[dir.clone()], "codex").is_none());
+        let p = dir.join("gemini.cmd");
+        assert_eq!(tipo_de(&p), "cmd");
+        assert_eq!(versao(&p).as_deref(), Some("0.9.1"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn launcher_script_never_carries_the_folder_and_escapes_percent() {
+        let env = vec![("PATH".to_string(), r"C:\a b;C:\100%\bin".to_string())];
+        let s = script_cmd(&env, Some(Path::new(r"C:\Users\x\AppData\Roaming\npm\claude.cmd")), &["--continue".into(), "a b".into(), "x&calc".into()]).unwrap();
+        assert!(s.contains(r#"set "PATH=C:\a b;C:\100%%\bin""#));
+        assert!(s.contains(r#"call "C:\Users\x\AppData\Roaming\npm\claude.cmd" --continue "a b" "x&calc""#));
+        assert!(script_cmd(&env, Some(Path::new(r"C:\x%PATH%\a.exe")), &[]).is_err());
+        assert!(!script_cmd(&env, None, &[]).unwrap().contains("call"));
+    }
+
+    #[test]
+    fn validates_custom_cli() {
+        let ok = CliPersonalizada { id: "minha-ia".into(), nome: "Minha IA".into(), exe: "minhaia".into(), args: vec!["--modo".into()] };
+        assert!(valida_personalizada(&ok).is_ok());
+        for bad in [
+            CliPersonalizada { id: "claude".into(), ..ok.clone() },
+            CliPersonalizada { id: "a b".into(), ..ok.clone() },
+            CliPersonalizada { exe: "a\"&calc".into(), ..ok.clone() },
+            CliPersonalizada { args: vec!["%PATH%".into()], ..ok.clone() },
+            CliPersonalizada { nome: " ".into(), ..ok.clone() },
+        ] {
+            assert!(valida_personalizada(&bad).is_err(), "{bad:?}");
+        }
+    }
+
+    /// Procura as CLIs reais deste PC (só leitura).
+    /// `cargo test live_ia_detect -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_ia_detect() {
+        let cfg = Config::load();
+        let layout = Layout { base: std::env::temp_dir().join("jjphpmy-ia-live") };
+        for c in detectar(&cfg, &layout).clis {
+            println!("{}: {} {:?} {:?}", c.nome, c.instalada, c.versao, c.caminho);
+        }
+        let _ = fs::remove_dir_all(&layout.base);
+    }
+}

@@ -145,11 +145,25 @@ pub struct Config {
     /// PHP de cada site (host -> "versão-variante" de um PHP instalado), como o
     /// MultiPHP do cPanel. Sites fora daqui usam o PHP padrão.
     pub site_php: std::collections::BTreeMap<String, String>,
+    /// CLIs de IA cadastradas à mão em Configurações (além das conhecidas).
+    pub ia_personalizadas: Vec<CliPersonalizada>,
+}
+
+/// CLI de IA cadastrada pelo usuário (só pela tela do app).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CliPersonalizada {
+    pub id: String,
+    pub nome: String,
+    /// Caminho completo ou nome do executável no PATH.
+    pub exe: String,
+    /// Argumentos do modo interativo.
+    pub args: Vec<String>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { settings: Settings::default(), services: default_services(), installed: Vec::new(), pma_secret: String::new(), site_php: Default::default() }
+        Self { settings: Settings::default(), services: default_services(), installed: Vec::new(), pma_secret: String::new(), site_php: Default::default(), ia_personalizadas: Vec::new() }
     }
 }
 

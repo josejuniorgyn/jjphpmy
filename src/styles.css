@@ -389,3 +389,14 @@ p.error, li.error { color: var(--error); }
 .pp-comparar { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin: 8px 0; }
 .pp-comparar-col { background: var(--bg); border-radius: 6px; padding: 6px 8px; max-height: 300px; overflow: auto; min-width: 0; }
 .pp-comparar-col h4 { margin: 0 0 4px; font-size: 13px; }
+/* Integração com IA */
+.ia-clis { list-style: none; padding: 0; margin: 6px 0; }
+.ia-clis li { margin: 6px 0; }
+.ia-clis code { font-size: 12px; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+.ia-nova { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.ia-nova input { flex: 1; min-width: 180px; font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+.ia-nova button.secondary { margin-left: 0; }
+.ia-menu { position: absolute; z-index: 50; min-width: 260px; max-width: 360px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.ia-item { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.ia-item:hover, .ia-item:focus-visible { background: var(--bg); outline: none; }
+.ia-vazio { padding: 6px 10px; font-size: 12px; }

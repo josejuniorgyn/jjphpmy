@@ -87,6 +87,24 @@
         </fieldset>
 
         <fieldset>
+          <legend>Integração com IA</legend>
+          <p class="hint">O botão "Abrir com IA" do Painel de Projetos abre a CLI de IA que você já instalou e configurou, no terminal, na pasta do projeto. O JJPHPMY não instala, não faz login e não guarda chaves de IA.</p>
+          <ul id="ia-clis" class="ia-clis"></ul>
+          <div class="inline-actions">
+            <button id="btn-ia-detectar" class="secondary" type="button">Detectar novamente</button>
+          </div>
+          <details>
+            <summary>Cadastrar outra CLI</summary>
+            <div class="ia-nova">
+              <input type="text" id="ia-nome" placeholder="Nome (ex.: Minha IA)" maxlength="60">
+              <input type="text" id="ia-exe" placeholder="Executável (ex.: minhaia ou C:\caminho\minhaia.exe)">
+              <input type="text" id="ia-args" placeholder="Argumentos (opcional)">
+              <button id="btn-ia-adicionar" class="secondary" type="button">Adicionar</button>
+            </div>
+          </details>
+        </fieldset>
+
+        <fieldset>
           <legend>Hosts virtuais</legend>
           <label class="check"><input type="checkbox" name="autoVirtualHosts"> Criar automaticamente os hosts virtuais</label>
           <label>Hostname <input type="text" name="hostnamePattern" placeholder="{name}.test"></label>
