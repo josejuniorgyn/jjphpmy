@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>JJPHPMY</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="vendor/highlight-github.min.css" media="(prefers-color-scheme: light)">
+  <link rel="stylesheet" href="vendor/highlight-github-dark.min.css" media="(prefers-color-scheme: dark)">
 </head>
 <body>
   <header>
@@ -14,6 +16,7 @@
       <button class="tab" data-tab="instalados">Instalados</button>
       <button class="tab" data-tab="configuracoes">Configurações</button>
       <button class="tab" data-tab="servicos">Serviços e Portas</button>
+      <button class="tab" data-tab="painel">Painel de Projetos</button>
       <button class="tab" data-tab="projetos">Projetos</button>
       <button class="tab" data-tab="importar">Importar</button>
       <button class="tab" data-tab="sobre">Sobre</button>
@@ -88,6 +91,7 @@
           <label class="check"><input type="checkbox" name="autoVirtualHosts"> Criar automaticamente os hosts virtuais</label>
           <label>Hostname <input type="text" name="hostnamePattern" placeholder="{name}.test"></label>
           <p class="hint">Cada pasta dentro do Document Root vira um site. O Windows pede permissão de administrador para atualizar o arquivo hosts.</p>
+          <label class="check"><input type="checkbox" name="painelWeb"> Criar o painel de projetos em http://localhost</label>
           <p class="hint">Em cada site você pode escolher a versão do PHP (como o MultiPHP do cPanel) e criar um link público temporário para mostrar o site a outra pessoa (Cloudflare Tunnel).</p>
           <ul id="sites" class="sites"></ul>
         </fieldset>
@@ -158,6 +162,12 @@
         </div>
         <pre id="project-log" class="log" hidden></pre>
       </fieldset>
+    </section>
+
+    <!-- Painel de Projetos: visão geral de www e o painel de cada projeto (painel.js) -->
+    <section id="painel" class="panel">
+      <div id="painel-geral"></div>
+      <div id="painel-projeto" hidden></div>
     </section>
 
     <!-- Importar do Laragon ou do XAMPP e restaurar backup -->
@@ -263,5 +273,11 @@
 
   <div id="toast" role="status" hidden></div>
   <script src="main.js"></script>
+  <script src="vendor/marked.umd.js"></script>
+  <script src="vendor/purify.min.js"></script>
+  <script src="vendor/highlight.min.js"></script>
+  <script src="vendor/highlight-dos.min.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
+  <script src="painel.js"></script>
 </body>
 </html>

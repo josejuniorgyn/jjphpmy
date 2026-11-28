@@ -203,29 +203,54 @@ pub fn detect(root: &Path, expected: Option<&str>) -> Detected {
     }
 }
 
+/// Páginas de entrada da raiz do www: as que vierem da importação são renomeadas.
+const ROOT_INDEX: [&str; 3] = ["index.php", "index.html", "index.htm"];
+
 /// Copia os sites da origem para o Document Root, sem sobrescrever nada.
 /// Do XAMPP, as páginas de exemplo dele ficam de fora.
 pub fn copy_www(found: &Detected, dst: &Path) -> Result<String, String> {
     let src = Path::new(&found.www);
-    if found.kind != "xampp" {
-        return robocopy(src, dst, true);
+    let had: Vec<bool> = ROOT_INDEX.iter().map(|f| dst.join(f).exists()).collect();
+    let summary = if found.kind != "xampp" {
+        robocopy(src, dst, true)?
+    } else {
+        let mut cmd = Command::new("robocopy");
+        cmd.arg(src).arg(dst).args(["/E", "/XC", "/XN", "/XO", "/R:1", "/W:1", "/NP", "/NFL", "/NDL", "/NJH", "/XD"]);
+        cmd.args(XAMPP_SAMPLES_DIRS.iter().map(|d| src.join(d)));
+        cmd.arg("/XF").args(XAMPP_SAMPLES_FILES);
+        let out = hidden(&mut cmd).output().map_err(|e| format!("Não foi possível executar o robocopy: {e}"))?;
+        if out.status.code().is_none_or(|c| c >= 8) {
+            return Err(format!("A cópia de {} falhou (robocopy {:?}).", src.display(), out.status.code()));
+        }
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        text.lines().map(str::trim).filter(|l| l.contains(':')).take(4).collect::<Vec<_>>().join("\n")
+    };
+    let renamed = rename_imported_index(dst, &had, &found.kind);
+    Ok(if renamed.is_empty() { summary } else { format!("{summary}\nRenomeado: {}", renamed.join(", ")) })
+}
+
+/// A página inicial do Laragon/XAMPP (`index.php`/`index.html` na raiz do www)
+/// tomaria o lugar da página do JJPHPMY em http://localhost: a que veio da
+/// importação é renomeada para `index.php.laragon` (ou `.xampp`), sem apagar.
+/// Uma que já existia antes da importação não é tocada.
+pub fn rename_imported_index(dst: &Path, had_before: &[bool], kind: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (name, had) in ROOT_INDEX.iter().zip(had_before) {
+        let file = dst.join(name);
+        if *had || !file.is_file() {
+            continue;
+        }
+        let mut target = dst.join(format!("{name}.{kind}"));
+        let mut n = 2;
+        while target.exists() {
+            target = dst.join(format!("{name}.{kind}-{n}"));
+            n += 1;
+        }
+        if fs::rename(&file, &target).is_ok() {
+            out.push(format!("{name} → {}", target.file_name().unwrap_or_default().to_string_lossy()));
+        }
     }
-    let had_index = dst.join("index.php").exists();
-    let mut cmd = Command::new("robocopy");
-    cmd.arg(src).arg(dst).args(["/E", "/XC", "/XN", "/XO", "/R:1", "/W:1", "/NP", "/NFL", "/NDL", "/NJH", "/XD"]);
-    cmd.args(XAMPP_SAMPLES_DIRS.iter().map(|d| src.join(d)));
-    cmd.arg("/XF").args(XAMPP_SAMPLES_FILES);
-    let out = hidden(&mut cmd).output().map_err(|e| format!("Não foi possível executar o robocopy: {e}"))?;
-    if out.status.code().is_none_or(|c| c >= 8) {
-        return Err(format!("A cópia de {} falhou (robocopy {:?}).", src.display(), out.status.code()));
-    }
-    // O index.php da raiz do XAMPP só redireciona para /dashboard/.
-    let index = dst.join("index.php");
-    if !had_index && fs::read_to_string(&index).is_ok_and(|t| t.contains("/dashboard/")) {
-        let _ = fs::remove_file(index);
-    }
-    let text = String::from_utf8_lossy(&out.stdout).to_string();
-    Ok(text.lines().map(str::trim).filter(|l| l.contains(':')).take(4).collect::<Vec<_>>().join("\n"))
+    out
 }
 
 /* ---------- Cópia (robocopy) ---------- */
@@ -497,6 +522,27 @@ fn dump_and_load(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renames_imported_root_index() {
+        let dst = std::env::temp_dir().join("jjphpmy-import-index");
+        let _ = fs::remove_dir_all(&dst);
+        fs::create_dir_all(dst.join("site")).unwrap();
+        // Antes da importação já havia um index.html do usuário.
+        fs::write(dst.join("index.html"), "meu").unwrap();
+        let had: Vec<bool> = ROOT_INDEX.iter().map(|f| dst.join(f).exists()).collect();
+        // A importação trouxe index.php (Laragon) e o index.php de um site.
+        fs::write(dst.join("index.php"), "laragon").unwrap();
+        fs::write(dst.join("site").join("index.php"), "site").unwrap();
+        fs::write(dst.join("index.php.laragon"), "de uma importação anterior").unwrap();
+        let r = rename_imported_index(&dst, &had, "laragon");
+        assert_eq!(r, ["index.php → index.php.laragon-2"]);
+        assert!(!dst.join("index.php").exists());
+        assert_eq!(fs::read_to_string(dst.join("index.php.laragon-2")).unwrap(), "laragon");
+        assert_eq!(fs::read_to_string(dst.join("index.html")).unwrap(), "meu");
+        assert!(dst.join("site").join("index.php").exists());
+        let _ = fs::remove_dir_all(&dst);
+    }
 
     #[test]
     fn parses_laragon_folder_names() {

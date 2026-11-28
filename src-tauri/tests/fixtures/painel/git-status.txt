@@ -1,0 +1,7 @@
+## main...origin/main [ahead 2, behind 1]
+ M src/a.php
+M  b.php
+A  c.php
+ D d.php
+?? novo.txt
+?? pasta/

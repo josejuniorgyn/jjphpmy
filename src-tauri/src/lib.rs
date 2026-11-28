@@ -6,6 +6,7 @@ mod deps;
 mod envpath;
 mod installer;
 mod laragon;
+mod painel;
 mod pix;
 mod projects;
 mod services;
@@ -142,6 +143,22 @@ fn sync_sites(app: &AppHandle) {
     }
     toast(app, &msgs);
     let _ = app.emit("sites-changed", ());
+    painel_deploy(app);
+}
+
+/// Instala/atualiza a página web do painel (www\_jjphpmy e, se puder, www\index.html).
+fn painel_deploy(app: &AppHandle) {
+    let cfg = app.state::<AppState>().config.lock().unwrap().clone();
+    let layout = Layout::system();
+    match painel::deploy::deploy(&cfg, &layout) {
+        Ok(painel::deploy::Entrada::SoJjphpmy(motivo)) if cfg.settings.painel_web => {
+            if painel::deploy::avisar_uma_vez(&layout, &motivo) {
+                toast(app, &[format!("O Painel de Projetos está em http://localhost/_jjphpmy/ ({motivo}).")]);
+            }
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("[jjphpmy] painel web: {e}"),
+    }
 }
 
 /// Vigia a pasta www: criar, renomear ou apagar uma subpasta atualiza os
@@ -178,6 +195,7 @@ fn watch_www(app: &AppHandle) {
             if now != last {
                 last = now;
                 sync_sites(&handle);
+                painel_scan_bg(&handle, painel::scanner::Forcar::Nada);
             }
         }
     });
@@ -425,6 +443,251 @@ fn set_site_php(app: AppHandle, state: State<AppState>, host: String, key: Optio
     Ok(())
 }
 
+/* ---------- Painel de Projetos ---------- */
+
+const SEM_GIT: &str = "Git não instalado. Instale o Git na aba Pacotes.";
+
+/// Roda `f` fora da thread da interface.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+fn painel_ctx(app: &AppHandle) -> (Config, std::path::PathBuf) {
+    let cfg = app.state::<AppState>().config.lock().unwrap().clone();
+    let www = std::path::PathBuf::from(&cfg.settings.document_root);
+    (cfg, www)
+}
+
+/// Varre os projetos com o evento `painel-progresso` e avisa `projects-changed` no fim.
+fn painel_scan(app: &AppHandle, forcar: painel::scanner::Forcar) -> Result<painel::scanner::Painel, String> {
+    let (cfg, _) = painel_ctx(app);
+    let h = app.clone();
+    let progress = move |feitos: usize, total: usize| {
+        let _ = h.emit("painel-progresso", serde_json::json!({ "feitos": feitos, "total": total }));
+    };
+    let r = painel::scanner::scan(&cfg, &Layout::system(), forcar, &progress);
+    if r.is_ok() {
+        let _ = app.emit("projects-changed", ());
+    }
+    r
+}
+
+/// Já há uma varredura em segundo plano na fila: não cria outra.
+static PAINEL_PENDENTE: AtomicBool = AtomicBool::new(false);
+
+fn painel_scan_bg(app: &AppHandle, forcar: painel::scanner::Forcar) {
+    if PAINEL_PENDENTE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let h = app.clone();
+    std::thread::spawn(move || {
+        // Libera antes de varrer: mudanças durante a varredura pedem outra.
+        PAINEL_PENDENTE.store(false, Ordering::SeqCst);
+        if let Err(e) = painel_scan(&h, forcar) {
+            eprintln!("[jjphpmy] painel: {e}");
+        }
+    });
+}
+
+fn nao_projetos_mais_novo(gerado_em: i64) -> bool {
+    std::fs::metadata(painel::nao_projetos_file(&Layout::system()))
+        .map(|m| painel::mtime(&m) > gerado_em)
+        .unwrap_or(false)
+}
+
+/// Painel geral pelo cache (rápido). Cache com mais de 5 minutos é devolvido
+/// na hora e atualizado em segundo plano; sem cache, varre agora.
+#[tauri::command]
+async fn painel_overview(app: AppHandle) -> Result<painel::scanner::Painel, String> {
+    blocking(move || match painel::scanner::load(&Layout::system(), &painel_ctx(&app).0) {
+        // A página web mudou a lista de "não é projeto" depois da última varredura.
+        Some(p) if nao_projetos_mais_novo(p.gerado_em) => painel_scan(&app, painel::scanner::Forcar::Nada),
+        Some(mut p) => {
+            let now = painel::now();
+            if now - p.gerado_em > 300 {
+                painel_scan_bg(&app, painel::scanner::Forcar::Nada);
+            }
+            painel::scanner::summarize(&mut p, now);
+            Ok(p)
+        }
+        None => painel_scan(&app, painel::scanner::Forcar::Nada),
+    })
+    .await
+}
+
+/// Botão "Atualizar": todos os projetos ou só um.
+#[tauri::command]
+async fn painel_rescan(app: AppHandle, pasta: Option<String>) -> Result<painel::scanner::Painel, String> {
+    blocking(move || {
+        let forcar = match pasta {
+            Some(p) => {
+                painel::valid_folder(&p)?;
+                painel::scanner::Forcar::Pasta(p)
+            }
+            None => painel::scanner::Forcar::Todos,
+        };
+        painel_scan(&app, forcar)
+    })
+    .await
+}
+
+/// Marca ou desmarca uma pasta de www como projeto (`etc\painel\nao-projetos.json`).
+#[tauri::command]
+async fn painel_set_projeto(app: AppHandle, pasta: String, projeto: bool) -> Result<painel::scanner::Painel, String> {
+    blocking(move || {
+        painel::set_projeto(&Layout::system(), &pasta, projeto)?;
+        painel_scan(&app, painel::scanner::Forcar::Pasta(pasta))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn painel_project(app: AppHandle, pasta: String) -> Result<painel::scanner::Detalhe, String> {
+    blocking(move || {
+        let (cfg, www) = painel_ctx(&app);
+        painel::resolver(&www, &pasta, "")?;
+        let find = |p: painel::scanner::Painel| p.projetos.into_iter().find(|x| x.pasta == pasta);
+        let projeto = match painel::scanner::load(&Layout::system(), &cfg).and_then(find) {
+            Some(p) => p,
+            None => painel_scan(&app, painel::scanner::Forcar::Pasta(pasta.clone()))
+                .ok()
+                .and_then(find)
+                .ok_or_else(|| format!("Projeto não encontrado: {pasta}"))?,
+        };
+        Ok(painel::scanner::detail(&cfg, projeto))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn painel_commits(
+    app: AppHandle,
+    pasta: String,
+    branch: Option<String>,
+    skip: u32,
+    limite: u32,
+    busca: Option<String>,
+    autor: Option<String>,
+) -> Result<painel::git::PaginaCommits, String> {
+    blocking(move || {
+        let (cfg, www) = painel_ctx(&app);
+        let dir = painel::resolver(&www, &pasta, "")?;
+        let exe = painel::git::find(&cfg).ok_or(SEM_GIT)?;
+        painel::git::commits(&exe, &dir, branch.as_deref(), skip, limite, busca.as_deref(), autor.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn painel_commit_files(app: AppHandle, pasta: String, hash: String) -> Result<Vec<painel::git::Mudanca>, String> {
+    blocking(move || {
+        let (cfg, www) = painel_ctx(&app);
+        let dir = painel::resolver(&www, &pasta, "")?;
+        painel::git::commit_files(&painel::git::find(&cfg).ok_or(SEM_GIT)?, &dir, &hash)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn painel_commit_diff(
+    app: AppHandle,
+    pasta: String,
+    hash: String,
+    caminho: String,
+    revelar: bool,
+) -> Result<painel::git::Diff, String> {
+    blocking(move || {
+        let (cfg, www) = painel_ctx(&app);
+        let dir = painel::resolver(&www, &pasta, "")?;
+        painel::git::commit_diff(&painel::git::find(&cfg).ok_or(SEM_GIT)?, &dir, &hash, &caminho, revelar)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn painel_tree(app: AppHandle, pasta: String, dir: String) -> Result<Vec<painel::files::Entrada>, String> {
+    blocking(move || {
+        let (cfg, www) = painel_ctx(&app);
+        painel::files::tree(painel::git::find(&cfg).as_deref(), &www, &pasta, &dir)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn painel_stats(app: AppHandle, pasta: String) -> Result<painel::git::Stats, String> {
+    blocking(move || {
+        let (cfg, www) = painel_ctx(&app);
+        let dir = painel::resolver(&www, &pasta, "")?;
+        painel::git::stats(&painel::git::find(&cfg).ok_or(SEM_GIT)?, &dir)
+    })
+    .await
+}
+
+/// Compara os arquivos de dois projetos (idênticos, diferentes, só em um).
+#[tauri::command]
+async fn painel_compare(app: AppHandle, a: String, b: String) -> Result<painel::similar::Comparacao, String> {
+    blocking(move || {
+        let (_, www) = painel_ctx(&app);
+        painel::resolver(&www, &a, "")?;
+        painel::resolver(&www, &b, "")?;
+        let hashes = painel::similar::load_hashes(&Layout::system());
+        let get = |p: &str| hashes.get(p).ok_or_else(|| format!("Sem impressão digital de {p}: clique em Atualizar."));
+        Ok(painel::similar::comparar(get(&a)?, get(&b)?))
+    })
+    .await
+}
+
+/// Famílias manuais (o que o usuário decidiu na aba Semelhantes).
+#[tauri::command]
+fn painel_families() -> painel::similar::Familias {
+    painel::similar::load_familias(&Layout::system())
+}
+
+/// Grava as famílias manuais e refaz a semelhança.
+#[tauri::command]
+async fn painel_save_families(app: AppHandle, familias: painel::similar::Familias) -> Result<painel::scanner::Painel, String> {
+    blocking(move || {
+        let (cfg, _) = painel_ctx(&app);
+        painel::similar::save_familias(&Layout::system(), &familias)?;
+        let p = painel::scanner::recompute(&cfg, &Layout::system())?;
+        let _ = app.emit("projects-changed", ());
+        Ok(p)
+    })
+    .await
+}
+
+/* Ações nativas (só no app). */
+
+#[tauri::command]
+async fn painel_open_vscode(app: AppHandle, pasta: String, caminho: Option<String>, linha: Option<u32>) -> Result<String, String> {
+    blocking(move || painel::acoes::open_vscode(&painel_ctx(&app).0, &pasta, caminho.as_deref(), linha)).await
+}
+
+#[tauri::command]
+async fn painel_open_folder(app: AppHandle, pasta: String) -> Result<(), String> {
+    blocking(move || painel::acoes::open_folder(&painel_ctx(&app).0, &pasta)).await
+}
+
+/// VS Code encontrado (caminho do code.cmd), para a interface avisar quando falta.
+#[tauri::command]
+fn painel_vscode() -> Option<String> {
+    painel::acoes::find_code_cmd().map(|p| p.display().to_string())
+}
+
+#[tauri::command]
+async fn painel_find(app: AppHandle, pasta: String, termo: String) -> Result<Vec<String>, String> {
+    blocking(move || painel::files::find(&painel_ctx(&app).1, &pasta, &termo)).await
+}
+
+#[tauri::command]
+async fn painel_file(app: AppHandle, pasta: String, caminho: String, revelar: bool) -> Result<painel::files::Arquivo, String> {
+    blocking(move || {
+        let (_, www) = painel_ctx(&app);
+        painel::files::file(&www, &pasta, &caminho, revelar)
+    })
+    .await
+}
+
 /* ---------- Compartilhar site (Cloudflare Tunnel) ---------- */
 
 /// Abre um link público temporário para o site (`host` = "loja.test").
@@ -551,6 +814,7 @@ fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> 
     }
     refresh(&app, &state);
     watch_www(&app);
+    painel_scan_bg(&app, painel::scanner::Forcar::Nada);
     Ok(())
 }
 
@@ -977,7 +1241,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState { config: Mutex::new(config), catalog: Catalog::embedded(), services: Default::default(), tunnels: Default::default(), watcher: Mutex::new(None) })
         .setup(move |app| {
-            for dir in ["bin", "etc", "data", "www", "logs", "backup", "tmp", "config"] {
+            for dir in ["bin", "etc", "data", "www", "logs", "backup", "tmp", "config", "cache"] {
                 let _ = std::fs::create_dir_all(base_path(&[dir]));
             }
             tray::create(app.handle())?;
@@ -987,6 +1251,8 @@ pub fn run() {
             std::thread::spawn(move || {
                 refresh(&handle, &handle.state::<AppState>());
                 services_changed(&handle);
+                // Painel de Projetos: atualiza o cache em segundo plano.
+                painel_scan_bg(&handle, painel::scanner::Forcar::Nada);
                 let settings = handle.state::<AppState>().config.lock().unwrap().settings.clone();
                 // "Atualização automática": avisa quando há versão nova (instalar fica com o usuário,
                 // porque a instalação para os serviços).
@@ -1079,6 +1345,23 @@ pub fn run() {
             share_site,
             stop_share,
             shared_sites,
+            painel_overview,
+            painel_rescan,
+            painel_set_projeto,
+            painel_project,
+            painel_commits,
+            painel_commit_files,
+            painel_commit_diff,
+            painel_tree,
+            painel_file,
+            painel_find,
+            painel_stats,
+            painel_open_vscode,
+            painel_open_folder,
+            painel_vscode,
+            painel_compare,
+            painel_families,
+            painel_save_families,
             create_project,
             check_update,
             pix_qr,

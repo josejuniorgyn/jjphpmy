@@ -47,6 +47,8 @@ pub struct Settings {
     pub editor: String,
     /// Coloca as versões ativas de PHP, Node, Python e bancos no PATH do usuário.
     pub add_to_path: bool,
+    /// Painel de Projetos também em http://localhost (cria o www\index.html).
+    pub painel_web: bool,
 }
 
 impl Default for Settings {
@@ -68,6 +70,7 @@ impl Default for Settings {
             auto_update: false,
             editor: "notepad.exe".into(),
             add_to_path: true,
+            painel_web: true,
         }
     }
 }

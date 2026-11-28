@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <!-- Os arquivos do painel ficam em /_jjphpmy/ (também quando esta página é a de http://localhost/). -->
+  <base href="/_jjphpmy/">
+  <title>JJPHPMY — Projetos</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="assets/highlight-github.min.css" media="(prefers-color-scheme: light)">
+  <link rel="stylesheet" href="assets/highlight-github-dark.min.css" media="(prefers-color-scheme: dark)">
+</head>
+<body>
+  <header>
+    <h1>JJPHPMY — Projetos</h1>
+    <nav id="web-links"></nav>
+    <!-- O painel.js espera o botão da aba (no app ele fica no menu). -->
+    <button class="tab active" data-tab="painel" hidden>Painel de Projetos</button>
+  </header>
+
+  <main>
+    <p id="web-aviso" class="hint" hidden></p>
+    <section id="painel" class="panel active">
+      <div id="painel-geral"></div>
+      <div id="painel-projeto" hidden></div>
+    </section>
+  </main>
+
+  <div id="toast" role="status" hidden></div>
+  <script src="web.js"></script>
+  <script src="assets/marked.umd.js"></script>
+  <script src="assets/purify.min.js"></script>
+  <script src="assets/highlight.min.js"></script>
+  <script src="assets/highlight-dos.min.js"></script>
+  <script src="assets/chart.umd.min.js"></script>
+  <script src="painel.js"></script>
+  <script src="web-inicio.js"></script>
+</body>
+</html>

@@ -86,7 +86,8 @@ pub fn sites(cfg: &Config) -> Vec<Site> {
     for entry in entries.flatten().filter(|e| e.path().is_dir()) {
         let folder = entry.file_name().to_string_lossy().to_string();
         let name = slug(&folder);
-        if folder.starts_with('.') || name.is_empty() {
+        // Ocultas (.git) e as do próprio JJPHPMY (_jjphpmy, painel web) não viram site.
+        if crate::painel::ignored_folder(&folder) || name.is_empty() {
             continue;
         }
         let host = cfg.settings.hostname_pattern.replace("{name}", &name).to_lowercase();
@@ -638,6 +639,7 @@ mod tests {
         fs::create_dir_all(layout.dir(&["www", "blog"])).unwrap();
         fs::create_dir_all(layout.dir(&["www", "Loja_Nova", "public"])).unwrap();
         fs::create_dir_all(layout.dir(&["www", ".git"])).unwrap();
+        fs::create_dir_all(layout.dir(&["www", "_jjphpmy"])).unwrap();
         (cfg, layout)
     }
 
