@@ -79,11 +79,10 @@ mod job {
             }
         }
 
-        pub fn assign(&self, child: &std::process::Child) {
+        /// `false` se o Windows recusou (o processo ficaria fora do grupo).
+        pub fn assign(&self, child: &std::process::Child) -> bool {
             use std::os::windows::io::AsRawHandle;
-            unsafe {
-                AssignProcessToJobObject(self.0, child.as_raw_handle() as HANDLE);
-            }
+            unsafe { AssignProcessToJobObject(self.0, child.as_raw_handle() as HANDLE) != 0 }
         }
 
         pub fn terminate(&self) {
@@ -109,7 +108,9 @@ mod job {
         pub fn new() -> Result<Self, String> {
             Ok(Job)
         }
-        pub fn assign(&self, _: &std::process::Child) {}
+        pub fn assign(&self, _: &std::process::Child) -> bool {
+            true
+        }
         pub fn terminate(&self) {}
     }
 }

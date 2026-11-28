@@ -49,6 +49,10 @@ pub struct Settings {
     pub add_to_path: bool,
     /// Painel de Projetos também em http://localhost (cria o www\index.html).
     pub painel_web: bool,
+    /// Aba IA: execuções ao mesmo tempo (no máximo 1 por projeto).
+    pub ia_max_execucoes: u32,
+    /// Aba IA: tempo máximo de uma execução, em minutos.
+    pub ia_timeout_min: u32,
 }
 
 impl Default for Settings {
@@ -71,6 +75,8 @@ impl Default for Settings {
             editor: "notepad.exe".into(),
             add_to_path: true,
             painel_web: true,
+            ia_max_execucoes: 3,
+            ia_timeout_min: 30,
         }
     }
 }
@@ -159,6 +165,9 @@ pub struct CliPersonalizada {
     pub exe: String,
     /// Argumentos do modo interativo.
     pub args: Vec<String>,
+    /// Argumentos do modo não interativo (aba IA). `None` = só o terminal.
+    /// A orientação vai pelo stdin; a saída é lida como texto.
+    pub args_auto: Option<Vec<String>>,
 }
 
 impl Default for Config {

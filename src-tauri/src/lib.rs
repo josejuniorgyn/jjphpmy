@@ -707,6 +707,173 @@ async fn painel_ia_open_terminal(app: AppHandle, pasta: String, cli_id: String, 
     blocking(move || painel::ia::abrir_terminal(&painel_ctx(&app).0, &Layout::system(), &pasta, &cli_id, continuar)).await
 }
 
+/* ---------- IA nível 2: motor (a tela é da Etapa 11) ---------- */
+
+/// Avisos das execuções: selo "IA trabalhando…" (evento `painel-ia`), toast e,
+/// com a janela escondida, o texto da bandeja.
+fn ia_avisar(app: &AppHandle) -> painel::ia_run::Avisar {
+    let app = app.clone();
+    std::sync::Arc::new(move |a: painel::ia_run::Aviso| {
+        use painel::ia_run::Aviso;
+        match a {
+            Aviso::Mudou => {
+                let _ = app.emit("painel-ia", painel::ia_run::ativas());
+            }
+            Aviso::QuaseTempo { pasta } => toast(&app, &[format!("A IA em {pasta} chegou perto do tempo-limite: será encerrada em 1 minuto.")]),
+            Aviso::Terminou { pasta, status, arquivos } => {
+                let msg = match status.as_str() {
+                    "ok" => format!("IA terminou em {pasta}: {arquivos} arquivo(s) alterado(s)."),
+                    "parado" => format!("IA parada em {pasta}."),
+                    "tempo" => format!("IA encerrada em {pasta}: passou do tempo-limite."),
+                    _ => format!("IA terminou com erro em {pasta}."),
+                };
+                let escondida = app
+                    .get_webview_window("main")
+                    .map(|w| !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false))
+                    .unwrap_or(true);
+                if escondida {
+                    tray::set_tooltip(&app, &format!("JJPHPMY - {msg}"));
+                }
+                toast(&app, &[msg]);
+            }
+        }
+    })
+}
+
+/// Pasta do projeto validada pelo `resolver` (sem o prefixo \\?\).
+fn ia_pasta(www: &std::path::Path, pasta: &str) -> Result<std::path::PathBuf, String> {
+    let dir = painel::resolver(www, pasta, "")?;
+    Ok(std::path::PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\")))
+}
+
+/// Roda a CLI em segundo plano (orientação pelo stdin) e liga o `canal` à saída.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn painel_ia_run(
+    app: AppHandle,
+    pasta: String,
+    cli_id: String,
+    modo: String,
+    orientacao: String,
+    continuar: bool,
+    confirmado: bool,
+    canal: tauri::ipc::Channel<Vec<painel::ia_run::Evento>>,
+) -> Result<String, String> {
+    blocking(move || {
+        let (cfg, www) = painel_ctx(&app);
+        let layout = Layout::system();
+        let dir = ia_pasta(&www, &pasta)?;
+        let modo = painel::ia_run::Modo::parse(&modo)?;
+        let d = painel::ia::clis(&cfg, &layout, false);
+        let cli = d.clis.iter().find(|c| c.id == cli_id).ok_or_else(|| format!("CLI desconhecida: {cli_id}"))?;
+        let exe = cli.caminho.clone().filter(|_| cli.instalada).ok_or_else(|| format!("{} não encontrado. Clique em \"Detectar novamente\" em Configurações.", cli.nome))?;
+        let pedido = painel::ia_run::Pedido {
+            pasta,
+            dir,
+            cli: cli.id.clone(),
+            cli_nome: cli.nome.clone(),
+            versao: cli.versao.clone(),
+            exe: exe.into(),
+            modo,
+            orientacao,
+            continuar,
+            git: painel::git::find(&cfg),
+            env: services::child_env(&cfg, &layout),
+            max_execucoes: cfg.settings.ia_max_execucoes as usize,
+            timeout: std::time::Duration::from_secs(u64::from(cfg.settings.ia_timeout_min.max(1)) * 60),
+        };
+        let id = painel::ia_run::iniciar(&cfg, &layout, pedido, confirmado, ia_avisar(&app))?;
+        painel::ia_run::anexar(&id, Box::new(move |ev| canal.send(ev).is_ok()))?;
+        Ok(id)
+    })
+    .await
+}
+
+/// Liga a tela a uma execução (em andamento ou a última terminada): recebe tudo
+/// o que já saiu. Devolve se ainda está rodando.
+#[tauri::command]
+fn painel_ia_attach(run_id: String, canal: tauri::ipc::Channel<Vec<painel::ia_run::Evento>>) -> Result<bool, String> {
+    painel::ia_run::anexar(&run_id, Box::new(move |ev| canal.send(ev).is_ok()))
+}
+
+#[tauri::command]
+fn painel_ia_stop(run_id: String) -> Result<(), String> {
+    painel::ia_run::parar(&run_id)
+}
+
+#[tauri::command]
+fn painel_ia_ativas() -> Vec<painel::ia_run::Ativa> {
+    painel::ia_run::ativas()
+}
+
+/// Texto da confirmação que a tela deve pedir antes de enviar (ou nada).
+#[tauri::command]
+fn painel_ia_confirmacao(app: AppHandle, pasta: String, modo: String) -> Result<Option<String>, String> {
+    let (cfg, www) = painel_ctx(&app);
+    let dir = ia_pasta(&www, &pasta)?;
+    let tem_git = painel::git::find(&cfg).is_some() && dir.join(".git").exists();
+    Ok(painel::ia_run::precisa_confirmar(painel::ia_run::Modo::parse(&modo)?, tem_git).map(String::from))
+}
+
+#[tauri::command]
+fn painel_ia_historico(pasta: String) -> Result<Vec<painel::ia_run::Registro>, String> {
+    painel::valid_folder(&pasta)?;
+    let mut h = painel::ia_run::historico(&Layout::system(), &pasta);
+    h.reverse();
+    Ok(h)
+}
+
+/// Saída de uma execução passada, refeita a partir do log.
+#[tauri::command]
+async fn painel_ia_eventos(app: AppHandle, pasta: String, run_id: String) -> Result<Vec<painel::ia_run::Evento>, String> {
+    blocking(move || {
+        let (_, www) = painel_ctx(&app);
+        let dir = ia_pasta(&www, &pasta)?;
+        painel::ia_run::eventos_do_log(&Layout::system(), &pasta, &run_id, &dir)
+    })
+    .await
+}
+
+/// (pasta, git, árvores antes e depois) de uma execução com ponto de restauração.
+fn ia_arvores(app: &AppHandle, pasta: &str, run_id: &str) -> Result<(std::path::PathBuf, std::path::PathBuf, String, String), String> {
+    let (cfg, www) = painel_ctx(app);
+    let dir = ia_pasta(&www, pasta)?;
+    let reg = painel::ia_run::registro(&Layout::system(), pasta, run_id)?;
+    let (Some(antes), Some(depois)) = (reg.antes.clone(), reg.depois) else {
+        return Err(if reg.antes.is_some() {
+            "Não foi possível criar o ponto de restauração depois da execução: o Desfazer não está disponível.".into()
+        } else {
+            "Esta execução não tem ponto de restauração (modo só leitura ou projeto sem git).".into()
+        });
+    };
+    let git = painel::git::find(&cfg).ok_or("Git não encontrado. Instale pela aba Pacotes.")?;
+    Ok((dir, git, antes, depois))
+}
+
+#[tauri::command]
+async fn painel_ia_diff(app: AppHandle, pasta: String, run_id: String, caminho: String, revelar: bool) -> Result<painel::git::Diff, String> {
+    blocking(move || {
+        let (dir, git, antes, depois) = ia_arvores(&app, &pasta, &run_id)?;
+        painel::ia_run::diff(&git, &dir, &antes, &depois, &caminho, revelar)
+    })
+    .await
+}
+
+/// Desfaz o que a IA mudou (tudo ou os caminhos escolhidos). Nunca faz commit.
+#[tauri::command]
+async fn painel_ia_desfazer(app: AppHandle, pasta: String, run_id: String, caminhos: Option<Vec<String>>) -> Result<Vec<String>, String> {
+    blocking(move || {
+        if painel::ia_run::ocupada(&pasta) {
+            return Err("Há uma IA trabalhando neste projeto. Pare a execução antes de desfazer.".into());
+        }
+        let (dir, git, antes, depois) = ia_arvores(&app, &pasta, &run_id)?;
+        let feitos = painel::ia_run::desfazer(&git, &dir, &antes, &depois, caminhos.as_deref())?;
+        let _ = app.emit("projects-changed", ());
+        Ok(feitos)
+    })
+    .await
+}
+
 #[tauri::command]
 async fn painel_find(app: AppHandle, pasta: String, termo: String) -> Result<Vec<String>, String> {
     blocking(move || painel::files::find(&painel_ctx(&app).1, &pasta, &termo)).await
@@ -1245,6 +1412,11 @@ async fn check_update(app: AppHandle, install: bool) -> Result<String, String> {
     if !install {
         return Ok(format!("A versão {} do JJPHPMY está disponível.", update.version));
     }
+    // Instalar reinicia o app: uma IA no meio perderia o registro e o Desfazer.
+    let ia = painel::ia_run::ativas().len();
+    if ia > 0 {
+        return Err(format!("Há {ia} execução(ões) de IA em andamento. Espere terminar (ou clique em Parar) e instale a atualização depois."));
+    }
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || stop_all(&handle)).await.map_err(|e| e.to_string())?;
     update
@@ -1392,6 +1564,15 @@ pub fn run() {
             painel_ia_clis,
             painel_ia_save_custom,
             painel_ia_open_terminal,
+            painel_ia_run,
+            painel_ia_attach,
+            painel_ia_stop,
+            painel_ia_ativas,
+            painel_ia_confirmacao,
+            painel_ia_historico,
+            painel_ia_eventos,
+            painel_ia_diff,
+            painel_ia_desfazer,
             painel_open_vscode,
             painel_open_folder,
             painel_vscode,

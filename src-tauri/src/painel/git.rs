@@ -47,6 +47,19 @@ pub fn find(cfg: &Config) -> Option<PathBuf> {
 /// Roda o git em `dir`. `Ok((código de saída, stdout))`; `Err` só se não
 /// conseguir rodar ou passar do tempo.
 pub fn run_any(exe: &Path, dir: &Path, args: &[&str]) -> Result<(i32, String), String> {
+    run_with(exe, dir, args, &[], None, TIMEOUT)
+}
+
+/// Como [`run_any`], com variáveis de ambiente a mais (ex. `GIT_INDEX_FILE`
+/// do snapshot da IA), um texto para o stdin e outro limite de tempo.
+pub fn run_with(
+    exe: &Path,
+    dir: &Path,
+    args: &[&str],
+    env: &[(&str, &std::ffi::OsStr)],
+    stdin: Option<Vec<u8>>,
+    timeout: Duration,
+) -> Result<(i32, String), String> {
     let mut cmd = Command::new(exe);
     cmd.args(SAFE)
         .args(args)
@@ -54,10 +67,19 @@ pub fn run_any(exe: &Path, dir: &Path, args: &[&str]) -> Result<(i32, String), S
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("LC_ALL", "C")
-        .stdin(Stdio::null())
+        .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
     let mut child = hidden(&mut cmd).spawn().map_err(|e| format!("Não foi possível rodar o git: {e}"))?;
+    if let (Some(bytes), Some(mut entrada)) = (stdin, child.stdin.take()) {
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let _ = entrada.write_all(&bytes);
+        });
+    }
     // O cmd\git.exe do Git for Windows abre o git real como filho: o Job Object
     // encerra a árvore inteira no timeout (e se o app fechar).
     let job = crate::services::Job::new()?;
@@ -76,14 +98,14 @@ pub fn run_any(exe: &Path, dir: &Path, args: &[&str]) -> Result<(i32, String), S
     std::thread::spawn(move || {
         let _ = std::io::copy(&mut err, &mut std::io::sink());
     });
-    let deadline = Instant::now() + TIMEOUT;
+    let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) if Instant::now() > deadline => {
                 job.terminate();
                 let _ = child.wait();
-                return Err(format!("O git demorou mais de {} s ({}).", TIMEOUT.as_secs(), args.first().unwrap_or(&"")));
+                return Err(format!("O git demorou mais de {} s ({}).", timeout.as_secs(), args.first().unwrap_or(&"")));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(3)),
             Err(e) => return Err(e.to_string()),
@@ -277,7 +299,7 @@ pub fn clean_remote(url: &str) -> String {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Mudanca {
     /// M, A, D, R, C ou T.
@@ -390,11 +412,18 @@ pub fn commit_diff(exe: &Path, dir: &Path, hash: &str, caminho: &str, revelar: b
     let out = run(
         exe,
         dir,
-        &["show", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--format=", hash, "--", &rel],
+        // Caminho literal: "*" ou "?" não podem virar curinga (traria o diff de um .env sem máscara).
+        &["--literal-pathspecs", "show", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--format=", hash, "--", &rel],
     )?;
+    Ok(mascarar_diff(&rel, out, revelar))
+}
+
+/// Corta o diff em `DIFF_MAX_LINES` e mascara os valores de arquivo sensível
+/// (.env, chaves) até `revelar`. Usado nos commits e no resultado da IA.
+pub fn mascarar_diff(rel: &str, out: String, revelar: bool) -> Diff {
     let truncado = out.lines().count() > DIFF_MAX_LINES;
     let texto = if truncado { out.lines().take(DIFF_MAX_LINES).collect::<Vec<_>>().join("\n") } else { out };
-    let name = rel.rsplit('/').next().unwrap_or(&rel);
+    let name = rel.rsplit('/').next().unwrap_or(rel);
     if super::files::is_sensitive(name) && !revelar {
         let masked = texto
             .lines()
@@ -406,9 +435,9 @@ pub fn commit_diff(exe: &Path, dir: &Path, hash: &str, caminho: &str, revelar: b
             })
             .collect::<Vec<_>>()
             .join("\n");
-        return Ok(Diff { texto: masked, truncado, mascarado: true });
+        return Diff { texto: masked, truncado, mascarado: true };
     }
-    Ok(Diff { texto, truncado, mascarado: false })
+    Diff { texto, truncado, mascarado: false }
 }
 
 /* ---------- Estatísticas (aba Gráficos) ---------- */

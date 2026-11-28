@@ -1,0 +1,7 @@
+{"type": "thread.started", "thread_id": "01a22379-5d32-76e3-adfd-79b2482169a8"}
+{"type": "turn.started"}
+{"type": "item.completed", "item": {"id": "item_0", "type": "agent_message", "text": "Vou ler o arquivo `index.php` e resumir sua função em uma frase."}}
+{"type": "item.started", "item": {"id": "item_1", "type": "command_execution", "command": "\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'Get-Content -Raw index.php'", "aggregated_output": "", "exit_code": null, "status": "in_progress"}}
+{"type": "item.completed", "item": {"id": "item_1", "type": "command_execution", "command": "\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'Get-Content -Raw index.php'", "aggregated_output": "<?php\necho \"ola\";\n\r\n", "exit_code": 0, "status": "completed"}}
+{"type": "item.completed", "item": {"id": "item_2", "type": "agent_message", "text": "`index.php` imprime o texto “ola” na página."}}
+{"type": "turn.completed", "usage": {"input_tokens": 27590, "cached_input_tokens": 24576, "cache_write_input_tokens": 0, "output_tokens": 80, "reasoning_output_tokens": 0}}

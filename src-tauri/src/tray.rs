@@ -167,8 +167,31 @@ fn on_menu(app: &AppHandle, id: &str) {
         // Para os serviços com calma (bancos fecham os arquivos) antes de sair.
         "quit" => {
             let app = app.clone();
-            set_tooltip(&app, "JJPHPMY - parando os serviços...");
             std::thread::spawn(move || {
+                let ativas = crate::painel::ia_run::ativas().len();
+                if ativas > 0 {
+                    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+                    show_window(&app, None);
+                    let sair = app
+                        .dialog()
+                        .message(format!("Há {ativas} execução(ões) de IA em andamento. Sair encerra todas. Deseja sair?"))
+                        .title("JJPHPMY")
+                        .kind(MessageDialogKind::Warning)
+                        .buttons(MessageDialogButtons::OkCancelCustom("Encerrar e sair".into(), "Cancelar".into()))
+                        .blocking_show();
+                    if !sair {
+                        set_tooltip(&app, "JJPHPMY");
+                        return;
+                    }
+                    crate::painel::ia_run::parar_todas();
+                    // Espera cada execução registrar o resultado (ponto de restauração "depois").
+                    set_tooltip(&app, "JJPHPMY - encerrando a IA...");
+                    let comeco = std::time::Instant::now();
+                    while !crate::painel::ia_run::ativas().is_empty() && comeco.elapsed() < std::time::Duration::from_secs(90) {
+                        std::thread::sleep(std::time::Duration::from_millis(200));
+                    }
+                }
+                set_tooltip(&app, "JJPHPMY - parando os serviços...");
                 crate::stop_all(&app);
                 app.exit(0);
             });

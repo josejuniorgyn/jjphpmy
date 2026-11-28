@@ -82,7 +82,8 @@ pub const CATALOGO: [Catalogo; 13] = [
         modo: Modo::Terminal,
         exes: &["gemini"],
         pastas: &[],
-        continuar: &[],
+        // Conferido no `gemini --help` (0.71.1): -r, --resume "latest" = a sessão mais recente.
+        continuar: &["--resume", "latest"],
         instalar: "npm install -g @google/gemini-cli",
         docs: "https://github.com/google-gemini/gemini-cli",
     },
@@ -202,6 +203,8 @@ pub struct CliInfo {
     pub instalar: String,
     pub docs: String,
     pub personalizada: bool,
+    /// Modos da aba IA (nível 2): "planejar", "editar", "comandos". Vazio = só o terminal.
+    pub modos: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -340,6 +343,7 @@ pub fn detectar(cfg: &Config, layout: &Layout) -> Deteccao {
             instalar: c.instalar.into(),
             docs: c.docs.into(),
             personalizada: false,
+            modos: Vec::new(),
         });
     }
     for p in &cfg.ia_personalizadas {
@@ -366,6 +370,18 @@ pub fn detectar(cfg: &Config, layout: &Layout) -> Deteccao {
 
 /// Cache da detecção (ou detecta agora, se não houver).
 pub fn clis(cfg: &Config, layout: &Layout, forcar: bool) -> Deteccao {
+    let mut d = clis_cache(cfg, layout, forcar);
+    // "Continuar" e os modos vêm sempre do catálogo atual (o cache pode ser de outra versão).
+    for c in &mut d.clis {
+        if let Some(cat) = CATALOGO.iter().find(|x| x.id == c.id) {
+            c.continuar = !cat.continuar.is_empty();
+        }
+        c.modos = super::ia_run::modos(cfg, &c.id).iter().map(|m| m.id().to_string()).collect();
+    }
+    d
+}
+
+fn clis_cache(cfg: &Config, layout: &Layout, forcar: bool) -> Deteccao {
     if !forcar {
         let cache: Option<Deteccao> = fs::read(cache_file(layout)).ok().and_then(|b| serde_json::from_slice(&b).ok());
         // O cache não vale se as personalizadas ou o catálogo mudaram.
@@ -393,7 +409,7 @@ pub fn valida_personalizada(p: &CliPersonalizada) -> Result<(), String> {
     if p.exe.trim().is_empty() || p.exe.contains(['"', '\n', '\r', '%', '!']) {
         return Err("Executável inválido.".into());
     }
-    if p.args.iter().any(|a| a.contains(['\n', '\r', '%', '!'])) {
+    if p.args.iter().chain(p.args_auto.iter().flatten()).any(|a| a.contains(['\n', '\r', '%', '!'])) {
         return Err("Os argumentos não podem ter %, ! nem quebra de linha.".into());
     }
     Ok(())
@@ -549,13 +565,14 @@ mod tests {
 
     #[test]
     fn validates_custom_cli() {
-        let ok = CliPersonalizada { id: "minha-ia".into(), nome: "Minha IA".into(), exe: "minhaia".into(), args: vec!["--modo".into()] };
+        let ok = CliPersonalizada { id: "minha-ia".into(), nome: "Minha IA".into(), exe: "minhaia".into(), args: vec!["--modo".into()], args_auto: None };
         assert!(valida_personalizada(&ok).is_ok());
         for bad in [
             CliPersonalizada { id: "claude".into(), ..ok.clone() },
             CliPersonalizada { id: "a b".into(), ..ok.clone() },
             CliPersonalizada { exe: "a\"&calc".into(), ..ok.clone() },
             CliPersonalizada { args: vec!["%PATH%".into()], ..ok.clone() },
+            CliPersonalizada { args_auto: Some(vec!["!x!".into()]), ..ok.clone() },
             CliPersonalizada { nome: " ".into(), ..ok.clone() },
         ] {
             assert!(valida_personalizada(&bad).is_err(), "{bad:?}");
