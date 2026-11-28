@@ -640,6 +640,8 @@ async function renderMonitor() {
   topo.append(el("p", "hint", "Execuções de IA em andamento e recentes, e as alterações ainda não commitadas dos projetos (inclusive feitas por uma IA aberta no terminal). Atualiza sozinho."));
   box.append(topo);
 
+  const orq = el("section", "ia-mon-secao");
+  orq.id = "ia-mon-orq";
   const ativas = el("section", "ia-mon-secao");
   ativas.id = "ia-mon-ativas";
   const features = el("section", "ia-mon-secao");
@@ -651,7 +653,8 @@ async function renderMonitor() {
   const detalhe = el("section", "ia-mon-detalhe");
   detalhe.id = "ia-mon-detalhe";
   detalhe.hidden = true;
-  box.append(ativas, detalhe, features, alteracoes, recentes);
+  box.append(orq, ativas, detalhe, features, alteracoes, recentes);
+  if (typeof renderOrq === "function") renderOrq();
   renderAtivasMonitor();
   renderBlocosAlteracoes();
   renderRecentes();

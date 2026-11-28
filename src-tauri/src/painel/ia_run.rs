@@ -101,7 +101,17 @@ pub fn valid_sessao(s: &str) -> bool {
 
 /// Argumentos da execução (a orientação vai pelo stdin). Conferidos no
 /// `--help`: Claude Code 2.1.330/2.1.332 e Codex CLI 0.172.0.
+#[cfg(test)]
 pub fn argumentos(cfg: &Config, cli_id: &str, modo: Modo, sessao: Option<&str>) -> Result<(Vec<String>, Formato), String> {
+    argumentos_com(cfg, cli_id, modo, sessao, &[])
+}
+
+/// Como [`argumentos`], com pastas extras que a CLI pode ler (`--add-dir` do
+/// Claude Code; o orquestrador usa nos contratos entre projetos).
+pub fn argumentos_com(cfg: &Config, cli_id: &str, modo: Modo, sessao: Option<&str>, extras: &[PathBuf]) -> Result<(Vec<String>, Formato), String> {
+    if !extras.is_empty() && cli_id != "claude" {
+        return Err("Só o Claude Code lê outras pastas (--add-dir).".into());
+    }
     if !modos(cfg, cli_id).contains(&modo) {
         return Err(format!("A CLI {cli_id} não tem o modo \"{}\".", modo.id()));
     }
@@ -124,6 +134,10 @@ pub fn argumentos(cfg: &Config, cli_id: &str, modo: Modo, sessao: Option<&str>) 
             });
             if let Some(s) = sessao {
                 a.extend(v(&["--resume", s]));
+            }
+            if !extras.is_empty() {
+                a.push("--add-dir".into());
+                a.extend(extras.iter().map(|d| d.to_string_lossy().into_owned()));
             }
             (a, Formato::ClaudeStream)
         }
@@ -221,6 +235,7 @@ fn acao_claude(dir: &Path, nome: &str, input: &serde_json::Value) -> String {
         "WebFetch" => format!("Abriu {}", curto(campo("url"), 160)),
         "WebSearch" => format!("Pesquisou `{}`", curto(campo("query"), 100)),
         "TodoWrite" => "Atualizou a lista de tarefas".into(),
+        "ExitPlanMode" => "Terminou o plano".into(),
         outro => format!("Usou {}", curto(outro, 60)),
     }
 }
@@ -250,6 +265,12 @@ pub fn parse_claude(dir: &Path, linha: &str) -> Linha {
                         let nome = c.get("name").and_then(|v| v.as_str()).unwrap_or("");
                         let input = c.get("input").cloned().unwrap_or_default();
                         r.eventos.push(Evento::Acao { texto: acao_claude(dir, nome, &input) });
+                        // No modo planejar o plano final vem nesta ferramenta: vira texto.
+                        if nome == "ExitPlanMode" {
+                            if let Some(plano) = input.get("plan").and_then(|v| v.as_str()).filter(|t| !t.trim().is_empty()) {
+                                r.eventos.push(Evento::Texto { texto: plano.into() });
+                            }
+                        }
                     }
                     _ => {}
                 }
@@ -856,6 +877,8 @@ pub struct Pedido {
     pub env: Vec<(String, String)>,
     pub max_execucoes: usize,
     pub timeout: Duration,
+    /// Outras pastas que a CLI pode ler (só Claude Code; validadas pelo resolver).
+    pub extras: Vec<PathBuf>,
 }
 
 /// Confirmação que a tela precisa pedir antes de enviar (o motor recusa sem ela).
@@ -945,7 +968,7 @@ pub fn iniciar(cfg: &Config, layout: &Layout, p: Pedido, confirmado: bool, avisa
     } else {
         None
     };
-    let (args, formato) = argumentos(cfg, &p.cli, p.modo, sessao.as_deref())?;
+    let (args, formato) = argumentos_com(cfg, &p.cli, p.modo, sessao.as_deref(), &p.extras)?;
     let id = novo_id();
     let hist = pasta_hist(layout, &p.pasta);
     fs::create_dir_all(&hist).map_err(|e| format!("Não foi possível criar {}: {e}", hist.display()))?;
@@ -1273,6 +1296,11 @@ mod tests {
         assert_eq!(&a[..2], ["exec", "resume"]);
         assert!(a.contains(&"sandbox_mode=\"workspace-write\"".to_string()));
 
+        let (a, _) = argumentos_com(&cfg, "claude", Modo::Planejar, None, &[PathBuf::from(r"C:\w\b c")]).unwrap();
+        assert!(a.windows(2).any(|w| w == ["--add-dir", r"C:\w\b c"]));
+        assert!(argumentos_com(&cfg, "codex", Modo::Planejar, None, &[PathBuf::from(r"C:\w")]).is_err());
+        let plano = parse_claude(Path::new(r"C:\w"), r##"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"ExitPlanMode","input":{"plan":"# Plano"}}]}}"##);
+        assert_eq!(plano.eventos[1], Evento::Texto { texto: "# Plano".into() });
         // Só um UUID entra nos argumentos.
         assert!(argumentos(&cfg, "claude", Modo::Planejar, Some("x & calc")).is_err());
         assert!(argumentos(&cfg, "minha", Modo::Planejar, None).is_err());
@@ -1451,6 +1479,7 @@ mod tests {
             env: vec![],
             max_execucoes: 10,
             timeout: Duration::from_secs(60),
+            extras: vec![],
         }
     }
 

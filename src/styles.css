@@ -459,3 +459,42 @@ p.error, li.error { color: var(--error); }
 .ia-docs-visor { min-width: 0; }
 @media (max-width: 760px) { .ia-docs { grid-template-columns: 1fr; } }
 .ia-diff-barra button.ativo { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- Orquestrador de IA no Monitor ---------- */
+.orq-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.orq-item { text-align: left; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; cursor: pointer; }
+.orq-item:hover, .orq-item.ativo { border-color: var(--accent); }
+.pp-selo.orq-rodando { color: var(--accent); border-color: currentColor; }
+.pp-selo.orq-aguardando { color: var(--auto); border-color: currentColor; font-weight: 600; }
+.pp-selo.orq-pausada, .pp-selo.orq-cancelada { color: var(--muted); border-color: currentColor; }
+.pp-selo.orq-concluida { color: var(--ok); border-color: currentColor; }
+.orq-form { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+.orq-form h4 { margin: 0; }
+.orq-campo { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.orq-campo > span, .orq-rotulo { font-size: 12px; color: var(--muted); font-weight: 600; }
+.orq-projetos { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+.orq-detalhe { border-top: 1px solid var(--border); padding-top: 10px; }
+.orq-cab h3 { margin: 0; }
+.orq-fases { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 12px 0 8px; }
+.orq-fase-barra { height: 6px; border-radius: 3px; background: var(--border); }
+.orq-fase.feita .orq-fase-barra { background: var(--ok); }
+.orq-fase.atual .orq-fase-barra { background: repeating-linear-gradient(90deg, var(--accent) 0 10px, color-mix(in srgb, var(--accent) 45%, transparent) 10px 20px); background-size: 40px 100%; animation: orq-andando 1s linear infinite; }
+.orq-fase.aguardando .orq-fase-barra { background: var(--auto); }
+.orq-fase.parada .orq-fase-barra { background: var(--muted); }
+@keyframes orq-andando { to { background-position: 40px 0; } }
+@media (prefers-reduced-motion: reduce) { .orq-fase.atual .orq-fase-barra { animation: none; } }
+.orq-fase-rotulo { font-size: 12px; margin-top: 4px; }
+.orq-tabela td { vertical-align: top; }
+.orq-t { font-size: 12px; font-weight: 600; }
+.orq-t-ok { color: var(--ok); } .orq-t-erro { color: var(--error); } .orq-t-rodando { color: var(--accent); } .orq-t-pendente { color: var(--muted); font-weight: 400; }
+.orq-fatias { display: inline-flex; gap: 2px; vertical-align: middle; }
+.orq-fatia { width: 14px; height: 8px; border-radius: 2px; background: var(--border); }
+.orq-fatia.orq-t-ok { background: var(--ok); } .orq-fatia.orq-t-erro { background: var(--error); } .orq-fatia.orq-t-rodando { background: var(--accent); }
+.orq-acoes { white-space: nowrap; }
+.orq-entrega td { background: var(--bg); }
+.orq-entrega-form { display: flex; flex-direction: column; gap: 6px; }
+.orq-subabas { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.orq-subabas button.secondary { margin-left: 0; }
+.orq-subabas button.ativo { border-color: var(--accent); color: var(--accent); }
+.orq-evento { border-bottom: 1px solid var(--border); }
+@media (max-width: 760px) { .orq-fases { grid-template-columns: repeat(3, 1fr); } }

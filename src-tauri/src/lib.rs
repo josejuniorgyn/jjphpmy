@@ -721,6 +721,7 @@ fn ia_avisar(app: &AppHandle) -> painel::ia_run::Avisar {
             }
             Aviso::QuaseTempo { pasta } => toast(&app, &[format!("A IA em {pasta} chegou perto do tempo-limite: será encerrada em 1 minuto.")]),
             Aviso::Terminou { pasta, status, arquivos } => {
+                std::thread::spawn(painel::orquestrador::avancar_todas);
                 let msg = match status.as_str() {
                     "ok" => format!("IA terminou em {pasta}: {arquivos} arquivo(s) alterado(s)."),
                     "parado" => format!("IA parada em {pasta}."),
@@ -781,6 +782,7 @@ async fn painel_ia_run(
             env: services::child_env(&cfg, &layout),
             max_execucoes: cfg.settings.ia_max_execucoes as usize,
             timeout: std::time::Duration::from_secs(u64::from(cfg.settings.ia_timeout_min.max(1)) * 60),
+            extras: vec![],
         };
         let id = painel::ia_run::iniciar(&cfg, &layout, pedido, confirmado, ia_avisar(&app))?;
         painel::ia_run::anexar(&id, Box::new(move |ev| canal.send(ev).is_ok()))?;
@@ -857,6 +859,109 @@ async fn painel_ia_diff(app: AppHandle, pasta: String, run_id: String, caminho: 
         painel::ia_run::diff(&git, &dir, &antes, &depois, &caminho, revelar)
     })
     .await
+}
+
+/* ---------- Orquestrador de IA (docs/orquestrador.md) ---------- */
+
+/// Dá ao orquestrador o que ele precisa para rodar a CLI (lido a cada uso:
+/// configurações e CLI detectada podem mudar com o app aberto).
+fn orq_configurar(app: &AppHandle) {
+    let app = app.clone();
+    painel::orquestrador::configurar(std::sync::Arc::new(move |cli: &str| {
+        let (cfg, www) = painel_ctx(&app);
+        let layout = Layout::system();
+        let d = painel::ia::clis(&cfg, &layout, false);
+        let info = d.clis.iter().find(|c| c.id == cli && c.instalada).ok_or_else(|| format!("{cli} não está instalado. Instale pela aba Pacotes."))?;
+        let exe = std::path::PathBuf::from(info.caminho.clone().unwrap_or_default());
+        let git = painel::git::find(&cfg).ok_or("Git não encontrado. Instale pela aba Pacotes.")?;
+        let h = app.clone();
+        Ok(painel::orquestrador::Contexto {
+            env: services::child_env(&cfg, &layout),
+            cfg,
+            layout,
+            www,
+            git,
+            exe,
+            cli_nome: info.nome.clone(),
+            versao: info.versao.clone(),
+            avisar: ia_avisar(&app),
+            mudou: std::sync::Arc::new(move || {
+                let _ = h.emit("orquestrador", ());
+            }),
+        })
+    }));
+}
+
+#[tauri::command]
+fn orq_lista() -> Vec<painel::orquestrador::Feature> {
+    painel::orquestrador::lista(&Layout::system())
+}
+
+#[tauri::command]
+async fn orq_criar(nova: painel::orquestrador::NovaFeature) -> Result<painel::orquestrador::Feature, String> {
+    blocking(move || painel::orquestrador::criar(nova)).await
+}
+
+#[tauri::command]
+async fn orq_aprovar(id: String) -> Result<(), String> {
+    blocking(move || painel::orquestrador::aprovar(&id)).await
+}
+
+#[tauri::command]
+async fn orq_refazer(id: String, pasta: String, observacao: String) -> Result<(), String> {
+    blocking(move || painel::orquestrador::refazer(&id, &pasta, &observacao)).await
+}
+
+#[tauri::command]
+async fn orq_pausar(id: String) -> Result<(), String> {
+    blocking(move || painel::orquestrador::pausar(&id)).await
+}
+
+#[tauri::command]
+async fn orq_retomar(id: String) -> Result<(), String> {
+    blocking(move || painel::orquestrador::retomar(&id)).await
+}
+
+#[tauri::command]
+async fn orq_cancelar(id: String) -> Result<(), String> {
+    blocking(move || painel::orquestrador::cancelar(&id)).await
+}
+
+#[tauri::command]
+async fn orq_alteracoes(id: String, pasta: String) -> Result<Vec<painel::git::Mudanca>, String> {
+    blocking(move || painel::orquestrador::alteracoes_projeto(&id, &pasta)).await
+}
+
+#[tauri::command]
+async fn orq_diff(id: String, pasta: String, caminho: String, revelar: bool) -> Result<painel::git::Diff, String> {
+    blocking(move || painel::orquestrador::diff_projeto(&id, &pasta, &caminho, revelar)).await
+}
+
+/// Mensagem de commit proposta para um projeto da feature.
+#[tauri::command]
+fn orq_mensagem(id: String, pasta: String) -> Result<String, String> {
+    let f = painel::orquestrador::carregar(&Layout::system(), &id)?;
+    let p = f.projetos.iter().find(|p| p.pasta == pasta).ok_or("Projeto não está na feature.")?;
+    Ok(painel::orquestrador::mensagem_proposta(&f, p))
+}
+
+/// Commit aprovado pelo usuário (e push, se `push`).
+#[tauri::command]
+async fn orq_commit(id: String, pasta: String, mensagem: String, push: bool) -> Result<String, String> {
+    blocking(move || {
+        let hash = painel::orquestrador::commit(&id, &pasta, &mensagem)?;
+        if push {
+            let r = painel::orquestrador::push(&id, &pasta)?;
+            return Ok(format!("Commit {} e {}", &hash[..hash.len().min(8)], r.to_lowercase()));
+        }
+        Ok(format!("Commit {} feito.", &hash[..hash.len().min(8)]))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn orq_push(id: String, pasta: String) -> Result<String, String> {
+    blocking(move || painel::orquestrador::push(&id, &pasta)).await
 }
 
 /// Execuções recentes de todos os projetos (Monitor de IA).
@@ -1491,6 +1596,9 @@ pub fn run() {
                 let _ = std::fs::create_dir_all(base_path(&[dir]));
             }
             tray::create(app.handle())?;
+            // Orquestrador de IA: contexto para rodar as CLIs e features interrompidas ficam pausadas.
+            orq_configurar(app.handle());
+            painel::orquestrador::recuperar(&Layout::system());
             // Corrige arquivos e PATH se algo mudou com o app fechado (pasta apagada, por exemplo).
             // Depois, se "Iniciar tudo automaticamente" estiver ligado, inicia os serviços.
             let handle = app.handle().clone();
@@ -1619,6 +1727,18 @@ pub fn run() {
             painel_ia_save_modelos,
             painel_alteracoes,
             painel_alteracao_diff,
+            orq_lista,
+            orq_criar,
+            orq_aprovar,
+            orq_refazer,
+            orq_pausar,
+            orq_retomar,
+            orq_cancelar,
+            orq_alteracoes,
+            orq_diff,
+            orq_mensagem,
+            orq_commit,
+            orq_push,
             painel_open_vscode,
             painel_open_folder,
             painel_vscode,

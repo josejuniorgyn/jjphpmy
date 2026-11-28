@@ -12,6 +12,7 @@ pub mod files;
 pub mod git;
 pub mod ia;
 pub mod ia_run;
+pub mod orquestrador;
 pub mod scanner;
 pub mod similar;
 
