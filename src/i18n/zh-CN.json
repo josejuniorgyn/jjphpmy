@@ -114,6 +114,7 @@
   "Nenhum pacote instalado para configurar.": "没有可配置的已安装软件包。",
   "Nenhuma atualização disponível.": "没有可用的更新。",
   "Procurando atualização...": "正在检查更新...",
+  "Novo Projeto": "新建项目",
   "Novo projeto": "新建项目",
   "O projeto é criado dentro do Document Root e já ganha o site {nome}.test. Os modelos usam o PHP, o Composer e o Node.js instalados na aba Pacotes.": "项目会创建在 Document Root 中，并自动获得 {名称}.test 站点。模板使用“软件包”中安装的 PHP、Composer 和 Node.js。",
   "Modelo": "模板",

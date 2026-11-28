@@ -133,10 +133,10 @@ Todos os projetos de `www` em cards ou em lista, com totais, gráfico de commits
 
 ![Aba Painel de Projetos](assets/screenshots/painel.png)
 
-### Projetos
+### Novo Projeto
 Crie um projeto novo com um clique: Laravel + Vue, React ou Livewire, Laravel, Symfony, Vite + Vue, React ou Svelte, ou PHP puro. A saída do Composer e do npm aparece na tela, e o site `{nome}.test` fica pronto no final.
 
-![Aba Projetos](assets/screenshots/projetos.png)
+![Aba Novo Projeto](assets/screenshots/projetos.png)
 
 ### Importar
 Traga os sites e os bancos de dados do **Laragon** ou do **XAMPP**. O JJPHPMY procura nos lugares padrão (`C:\laragon` e `C:\xampp`) ou na pasta que você escolher, sem alterar nada na instalação antiga. Também restaura backups do próprio JJPHPMY.

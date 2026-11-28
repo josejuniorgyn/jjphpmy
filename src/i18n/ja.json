@@ -114,6 +114,7 @@
   "Nenhum pacote instalado para configurar.": "設定するパッケージがインストールされていません。",
   "Nenhuma atualização disponível.": "利用できる更新はありません。",
   "Procurando atualização...": "更新を確認中...",
+  "Novo Projeto": "新しいプロジェクト",
   "Novo projeto": "新しいプロジェクト",
   "O projeto é criado dentro do Document Root e já ganha o site {nome}.test. Os modelos usam o PHP, o Composer e o Node.js instalados na aba Pacotes.": "プロジェクトは Document Root 内に作成され、{名前}.test サイトが用意されます。テンプレートは「パッケージ」でインストールした PHP、Composer、Node.js を使います。",
   "Modelo": "テンプレート",

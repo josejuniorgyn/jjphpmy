@@ -114,6 +114,7 @@
   "Nenhum pacote instalado para configurar.": "No packages installed to configure.",
   "Nenhuma atualização disponível.": "No updates available.",
   "Procurando atualização...": "Checking for updates...",
+  "Novo Projeto": "New Project",
   "Novo projeto": "New project",
   "O projeto é criado dentro do Document Root e já ganha o site {nome}.test. Os modelos usam o PHP, o Composer e o Node.js instalados na aba Pacotes.": "The project is created inside the Document Root and gets its {name}.test site. Templates use the PHP, Composer and Node.js installed in the Packages tab.",
   "Modelo": "Template",
