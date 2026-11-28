@@ -474,6 +474,50 @@ pub(crate) async fn get_text(url: &str) -> Result<String, String> {
         .map_err(|e| format!("Falha ao ler {url}: {e}"))
 }
 
+/// Metadados resumidos do registro do npm (só versões; o documento completo
+/// passa de vários MB).
+async fn get_npm(url: &str) -> Result<String, String> {
+    http()?
+        .get(url)
+        .header("Accept", "application/vnd.npm.install-v1+json")
+        .send()
+        .await
+        .map_err(|e| format!("Falha ao acessar {url}: {e}"))?
+        .error_for_status()
+        .map_err(|e| format!("{url} respondeu com erro: {e}"))?
+        .text()
+        .await
+        .map_err(|e| format!("Falha ao ler {url}: {e}"))
+}
+
+/// Versões estáveis de um pacote do npm (`registry.npmjs.org/{nome}`), as 12
+/// mais novas. O "link" é `npm:{nome}@{versão}`: quem instala é o npm do JJPHPMY.
+pub fn parse_npm(text: &str, nome: &str) -> Result<Vec<VersionInfo>, String> {
+    let doc: Value = json(text)?;
+    let mut list: Vec<&String> = doc["versions"]
+        .as_object()
+        .map(|o| o.keys().filter(|v| v.split('.').count() == 3 && v.split('.').all(|p| p.parse::<u64>().is_ok())).collect())
+        .unwrap_or_default();
+    list.sort_by_key(|v| std::cmp::Reverse(version_key(v)));
+    let latest = doc["dist-tags"]["latest"].as_str().unwrap_or("");
+    Ok(list
+        .into_iter()
+        .take(12)
+        .map(|v| {
+            let mut info = VersionInfo::single(v, format!("npm:{nome}@{v}"));
+            if v == latest {
+                info.label = Some("latest".into());
+            }
+            info
+        })
+        .collect())
+}
+
+/// Nome do pacote npm a partir da URL do registro (`.../@scope%2Fnome` ou `.../@scope/nome`).
+pub fn npm_nome(url: &str) -> String {
+    url.trim_end_matches('/').split("registry.npmjs.org/").nth(1).unwrap_or("").replace("%2F", "/").replace("%2f", "/")
+}
+
 pub async fn fetch_online(pkg: &Package) -> Result<Vec<VersionInfo>, String> {
     let src = &pkg.source;
     let mut list = match src.kind.as_str() {
@@ -503,6 +547,7 @@ pub async fn fetch_online(pkg: &Package) -> Result<Vec<VersionInfo>, String> {
         // Sem download automático: a "versão" é a página oficial, aberta no navegador.
         "manual" => vec![VersionInfo::single("site oficial", &src.url)],
         "composer" => parse_composer(&get_text(&src.url).await?)?,
+        "npm" => parse_npm(&get_npm(&src.url).await?, &npm_nome(&src.url))?,
         "github-versions" => parse_github_versions(&get_text(&src.url).await?, src.url_template.as_deref().unwrap_or(""))?,
         "mariadb" => {
             let mut list = Vec::new();
@@ -631,6 +676,16 @@ mod tests {
         let list = parse_github_versions(text, "https://x/es-{v}-win.zip").unwrap();
         assert_eq!(versions(&list), ["9.5.6", "2.19.7"]);
         assert_eq!(list[0].downloads[0].url, "https://x/es-9.5.6-win.zip");
+    }
+
+    #[test]
+    fn npm_stable_versions() {
+        let text = r#"{"dist-tags":{"latest":"2.1.332"},"versions":{"2.1.330":{},"2.1.332":{},"2.1.333-beta.1":{},"0.9.10":{},"2.1.9":{}}}"#;
+        let list = parse_npm(text, "@anthropic-ai/claude-code").unwrap();
+        assert_eq!(versions(&list), ["2.1.332", "2.1.330", "2.1.9", "0.9.10"]);
+        assert_eq!(list[0].downloads[0].url, "npm:@anthropic-ai/claude-code@2.1.332");
+        assert_eq!(list[0].label.as_deref(), Some("latest"));
+        assert_eq!(npm_nome("https://registry.npmjs.org/@openai%2Fcodex"), "@openai/codex");
     }
 
     #[test]

@@ -22,6 +22,7 @@ const CATEGORY_NAMES = {
   database: "Bancos de dados",
   cache: "Cache",
   tool: "Ferramentas",
+  ia: "Inteligência artificial (CLIs)",
 };
 
 let config;

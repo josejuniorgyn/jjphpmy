@@ -425,6 +425,23 @@ pub(crate) async fn install_in(
         return Ok(None);
     }
 
+    // Pacote do npm (CLIs de IA): o npm do JJPHPMY instala e confere a integridade.
+    if pkg.source.kind == "npm" {
+        let dest = install_dir_in(bin, &pkg.id, &info.version, variant);
+        let (spec, r, b, dp, id) = (d.url.clone(), rep.clone(), bin.to_path_buf(), dest.clone(), pkg.id.clone());
+        tauri::async_runtime::spawn_blocking(move || install_npm(&r, &b, &spec, &dp, &id))
+            .await
+            .map_err(|e| format!("Falha na instalação: {e}"))??;
+        rep.stage("done", format!("Instalado em {}", dest.display()));
+        return Ok(Some(InstalledPackage {
+            id: pkg.id.clone(),
+            version: info.version.clone(),
+            active: false,
+            variant: None,
+            path: dest.display().to_string(),
+        }));
+    }
+
     let dest = install_dir_in(bin, &pkg.id, &info.version, variant);
     let zip_path = tmp.join(file_name_of(&d.url));
     let actual = download(&rep, &d.url, &zip_path).await?;
@@ -469,7 +486,72 @@ pub(crate) async fn install_in(
     }))
 }
 
-/// Remove a pasta de uma versão instalada (só dentro de `bin\`).
+/// Node.js do JJPHPMY para o npm: o ativo (se estiver em `bin`) ou o mais novo.
+fn node_dir(bin: &Path) -> Option<PathBuf> {
+    let ok = |d: &Path| d.join("node.exe").is_file() && d.join("node_modules").join("npm").join("bin").join("npm-cli.js").is_file();
+    let cfg = crate::config::Config::load();
+    if let Some(p) = cfg.installed.iter().find(|p| p.id == "nodejs" && p.active).map(|p| PathBuf::from(&p.path)) {
+        if p.starts_with(bin) && ok(&p) {
+            return Some(p);
+        }
+    }
+    let mut dirs: Vec<PathBuf> = fs::read_dir(bin.join("nodejs")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| ok(p)).collect();
+    dirs.sort_by_key(|p| versions::version_key(&p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+    dirs.pop()
+}
+
+/// `npm:{pacote}@{versão}` -> (pacote, versão), conferindo os dois (vão como argumentos do npm).
+pub fn npm_spec(spec: &str) -> Result<(String, String), String> {
+    let s = spec.strip_prefix("npm:").ok_or("Pacote npm inválido.")?;
+    let (nome, versao) = s.rsplit_once('@').ok_or("Pacote npm inválido.")?;
+    let nome_ok = Regex::new(r"^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$").unwrap().is_match(nome);
+    let versao_ok = Regex::new(r"^\d+\.\d+\.\d+$").unwrap().is_match(versao);
+    if !nome_ok || !versao_ok {
+        return Err(format!("Pacote npm inválido: {s}"));
+    }
+    Ok((nome.to_string(), versao.to_string()))
+}
+
+/// Instala um pacote do npm em `dest` (`npm install -g --prefix`), com o
+/// `node.exe` do JJPHPMY rodando o `npm-cli.js` direto (sem `cmd`).
+fn install_npm(rep: &Reporter, bin: &Path, spec: &str, dest: &Path, id: &str) -> Result<(), String> {
+    let (nome, versao) = npm_spec(spec)?;
+    let node = node_dir(bin).ok_or("Instale o Node.js na aba Pacotes: ele instala as CLIs de IA (npm).")?;
+    let partial = dest.with_extension("partial");
+    let _ = fs::remove_dir_all(&partial);
+    if dest.exists() {
+        fs::remove_dir_all(dest).map_err(|e| format!("Não foi possível limpar {}: {e}", dest.display()))?;
+    }
+    fs::create_dir_all(&partial).map_err(|e| format!("Não foi possível criar {}: {e}", partial.display()))?;
+    rep.stage("extract", format!("Instalando {nome}@{versao} com o npm (pode levar alguns minutos)..."));
+    let path = format!("{};{}", node.display(), std::env::var("PATH").unwrap_or_default());
+    let out = hidden(
+        std::process::Command::new(node.join("node.exe"))
+            .arg(node.join("node_modules").join("npm").join("bin").join("npm-cli.js"))
+            .args(["install", "-g", "--no-audit", "--no-fund", "--loglevel=error", "--prefix"])
+            .arg(&partial)
+            .arg(format!("{nome}@{versao}"))
+            .current_dir(&partial)
+            .env("PATH", path)
+            .env("NO_COLOR", "1"),
+    )
+    .output()
+    .map_err(|e| format!("Não foi possível rodar o npm: {e}"))?;
+    if !out.status.success() {
+        let _ = fs::remove_dir_all(&partial);
+        let err = String::from_utf8_lossy(&out.stderr);
+        let fim: Vec<&str> = err.lines().filter(|l| !l.trim().is_empty()).collect();
+        return Err(format!("O npm não conseguiu instalar {nome}@{versao}:\n{}", fim[fim.len().saturating_sub(6)..].join("\n")));
+    }
+    if !partial.join(format!("{id}.cmd")).is_file() {
+        let _ = fs::remove_dir_all(&partial);
+        return Err(format!("{nome} foi instalado, mas o comando {id} não apareceu."));
+    }
+    fs::rename(&partial, dest).map_err(|e| format!("Não foi possível mover para {}: {e}", dest.display()))?;
+    Ok(())
+}
+
+/// Remove a pasta de uma versão instalada (só dentro de `bin\\`).
 pub fn remove(pkg: &InstalledPackage) -> Result<(), String> {
     let dir = install_dir(&pkg.id, &pkg.version, pkg.variant.as_deref());
     if !dir.starts_with(base_path(&["bin"])) {
@@ -586,6 +668,39 @@ mod tests {
             println!("{id} {} -> {}", installed.version, file.display());
             assert!(file.exists(), "{} não existe", file.display());
         }
+    }
+
+    #[test]
+    fn npm_spec_is_checked() {
+        assert_eq!(npm_spec("npm:@openai/codex@0.172.0").unwrap(), ("@openai/codex".to_string(), "0.172.0".to_string()));
+        assert_eq!(npm_spec("npm:pacote@1.2.3").unwrap().0, "pacote");
+        for bad in ["@openai/codex@0.172.0", "npm:@x/y@latest", "npm:a b@1.0.0", "npm:--prefix@1.0.0", "npm:x@1.0.0&calc", "npm:@x/y@1.0.0-beta"] {
+            assert!(npm_spec(bad).is_err(), "{bad}");
+        }
+    }
+
+    /// Instala o Node.js e o Gemini CLI (npm) de verdade numa pasta temporária.
+    /// `cargo test live_install_npm -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_install_npm() {
+        let catalog = crate::catalog::Catalog::embedded();
+        let root = std::env::temp_dir().join("jjphpmy-live-npm");
+        let (bin, tmp) = (root.join("bin"), root.join("tmp"));
+        let emit: Emit = Arc::new(|p: Progress| {
+            if let Some(m) = p.message {
+                println!("  [{} {}] {}: {m}", p.id, p.version, p.stage);
+            }
+        });
+        if fs::read_dir(bin.join("nodejs")).map(|d| d.count() == 0).unwrap_or(true) {
+            let fut = install_in(emit.clone(), catalog.get("nodejs").unwrap(), None, None, &bin, &tmp);
+            tauri::async_runtime::block_on(fut).unwrap_or_else(|e| panic!("nodejs: {e}"));
+        }
+        let fut = install_in(emit, catalog.get("gemini").unwrap(), None, None, &bin, &tmp);
+        let p = tauri::async_runtime::block_on(fut).unwrap_or_else(|e| panic!("gemini: {e}")).unwrap();
+        let cmd = Path::new(&p.path).join("gemini.cmd");
+        println!("gemini {} -> {}", p.version, cmd.display());
+        assert!(cmd.is_file());
     }
 
     #[test]

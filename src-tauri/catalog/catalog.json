@@ -404,6 +404,78 @@
       "fallbackVersions": [
         "site oficial"
       ]
+    },
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "category": "ia",
+      "description": "CLI de IA da Anthropic para programar no terminal (comando claude). O login é feito por você na primeira vez que abrir.",
+      "requires": [
+        "nodejs"
+      ],
+      "source": {
+        "type": "npm",
+        "url": "https://registry.npmjs.org/@anthropic-ai%2Fclaude-code",
+        "urlTemplate": "npm:@anthropic-ai/claude-code@{v}",
+        "notes": "Instalado com o npm do JJPHPMY (npm install -g --prefix bin\\{id}\\{versão}); o npm confere a integridade."
+      },
+      "fallbackVersions": [
+        "2.1.332"
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex CLI",
+      "category": "ia",
+      "description": "CLI de IA da OpenAI para programar no terminal (comando codex). O login é feito por você na primeira vez que abrir.",
+      "requires": [
+        "nodejs"
+      ],
+      "source": {
+        "type": "npm",
+        "url": "https://registry.npmjs.org/@openai%2Fcodex",
+        "urlTemplate": "npm:@openai/codex@{v}",
+        "notes": "Instalado com o npm do JJPHPMY (npm install -g --prefix bin\\{id}\\{versão}); o npm confere a integridade."
+      },
+      "fallbackVersions": [
+        "0.172.0"
+      ]
+    },
+    {
+      "id": "copilot",
+      "name": "GitHub Copilot CLI",
+      "category": "ia",
+      "description": "CLI do GitHub Copilot para o terminal (comando copilot). Exige uma assinatura do Copilot; o login é feito por você.",
+      "requires": [
+        "nodejs"
+      ],
+      "source": {
+        "type": "npm",
+        "url": "https://registry.npmjs.org/@github%2Fcopilot",
+        "urlTemplate": "npm:@github/copilot@{v}",
+        "notes": "Instalado com o npm do JJPHPMY (npm install -g --prefix bin\\{id}\\{versão}); o npm confere a integridade."
+      },
+      "fallbackVersions": [
+        "1.0.117"
+      ]
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "category": "ia",
+      "description": "CLI de IA do Google para o terminal (comando gemini). O login é feito por você na primeira vez que abrir.",
+      "requires": [
+        "nodejs"
+      ],
+      "source": {
+        "type": "npm",
+        "url": "https://registry.npmjs.org/@google%2Fgemini-cli",
+        "urlTemplate": "npm:@google/gemini-cli@{v}",
+        "notes": "Instalado com o npm do JJPHPMY (npm install -g --prefix bin\\{id}\\{versão}); o npm confere a integridade."
+      },
+      "fallbackVersions": [
+        "0.71.1"
+      ]
     }
   ]
 }

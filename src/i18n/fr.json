@@ -344,5 +344,7 @@
   "Informe o nome e o executável.": "Indiquez le nom et l'exécutable.",
   "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto": "Ouvrir une CLI d'IA (Claude Code, Codex...) dans le terminal, dans le dossier du projet",
   "editor": "éditeur",
-  "Baixar no site oficial": "Télécharger sur le site officiel"
+  "Baixar no site oficial": "Télécharger sur le site officiel",
+  "Inteligência artificial (CLIs)": "Intelligence artificielle (CLI)",
+  "Instalar pela aba Pacotes": "Installer depuis l'onglet Paquets"
 }

@@ -1033,7 +1033,10 @@ async function renderIaConfig(forcar = false) {
       );
     } else if (!c.instalada) {
       li.append(el("br"));
-      if (c.instalar) {
+      // As CLIs que estão no catálogo instalam pela aba Pacotes (npm do JJPHPMY).
+      if (typeof catalog !== "undefined" && catalog?.packages?.some((p) => p.id === c.id)) {
+        li.append(botao("Instalar pela aba Pacotes", "secondary", () => showTab("pacotes")));
+      } else if (c.instalar) {
         li.append(el("span", "hint", "Para instalar: "), el("code", null, c.instalar), botao("Copiar", "link", () => copiar(c.instalar, "Comando copiado.")));
       }
       li.append(botao(c.instalar ? "Documentação" : "Baixar no site oficial", "link", () => abrirUrl(c.docs)));

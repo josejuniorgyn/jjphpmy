@@ -344,5 +344,7 @@
   "Informe o nome e o executável.": "Укажите название и исполняемый файл.",
   "Abrir uma CLI de IA (Claude Code, Codex...) no terminal, na pasta do projeto": "Открыть CLI ИИ (Claude Code, Codex...) в терминале, в папке проекта",
   "editor": "редактор",
-  "Baixar no site oficial": "Скачать с официального сайта"
+  "Baixar no site oficial": "Скачать с официального сайта",
+  "Inteligência artificial (CLIs)": "Искусственный интеллект (CLI)",
+  "Instalar pela aba Pacotes": "Установить на вкладке «Пакеты»"
 }
