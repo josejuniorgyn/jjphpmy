@@ -41,7 +41,7 @@ pub struct Catalogo {
     pub docs: &'static str,
 }
 
-pub const CATALOGO: [Catalogo; 8] = [
+pub const CATALOGO: [Catalogo; 13] = [
     Catalogo {
         id: "claude",
         nome: "Claude Code",
@@ -95,6 +95,63 @@ pub const CATALOGO: [Catalogo; 8] = [
         continuar: &[],
         instalar: "python -m pip install aider-install && aider-install",
         docs: "https://aider.chat/docs/install.html",
+    },
+    Catalogo {
+        id: "kilo",
+        nome: "Kilo CLI",
+        modo: Modo::Terminal,
+        exes: &["kilo"],
+        pastas: &[],
+        // Conferido no `kilo --help` (7.8.40): -c, --continue = a última sessão.
+        continuar: &["--continue"],
+        instalar: "npm install -g @kilocode/cli",
+        docs: "https://kilo.ai/docs/cli",
+    },
+    Catalogo {
+        id: "opencode",
+        nome: "OpenCode",
+        modo: Modo::Terminal,
+        exes: &["opencode"],
+        pastas: &[],
+        // Conferido no `opencode --help` (1.19.6): -c, --continue = a última sessão.
+        continuar: &["--continue"],
+        instalar: "npm install -g opencode-ai",
+        docs: "https://opencode.ai/docs",
+    },
+    Catalogo {
+        id: "kimi",
+        nome: "Kimi Code CLI",
+        modo: Modo::Terminal,
+        exes: &["kimi"],
+        pastas: &[],
+        // Conferido no `kimi --help` (2.8.1): -c, --continue = a sessão anterior desta pasta.
+        continuar: &["--continue"],
+        instalar: "npm install -g @moonshot-ai/kimi-code",
+        docs: "https://github.com/MoonshotAI/kimi-code",
+    },
+    Catalogo {
+        id: "kiro",
+        nome: "Kiro CLI",
+        modo: Modo::Terminal,
+        exes: &["kiro-cli"],
+        pastas: &[],
+        // Documentação oficial (kiro.dev/docs/cli/chat): `kiro-cli chat --resume`
+        // retoma a conversa da pasta atual. Não instalado aqui para conferir o --help.
+        continuar: &["chat", "--resume"],
+        instalar: "instalador do site oficial (kiro.dev)",
+        docs: "https://kiro.dev/docs/getting-started/installation/",
+    },
+    Catalogo {
+        id: "cursor-cli",
+        nome: "Cursor CLI",
+        modo: Modo::Terminal,
+        exes: &["cursor-agent", "agent"],
+        pastas: &[],
+        // Documentação oficial (cursor.com/docs/cli/overview): `agent --continue`
+        // continua a sessão anterior. Não instalado aqui para conferir o --help.
+        continuar: &["--continue"],
+        instalar: "irm 'https://cursor.com/install?win32=true' | iex",
+        docs: "https://cursor.com/docs/cli/installation",
     },
     Catalogo {
         id: "antigravity",
@@ -353,7 +410,9 @@ fn arg_cmd(a: &str) -> String {
 
 /// Conteúdo do `abrir.cmd`: PATH/PHPRC do JJPHPMY e a CLI. A pasta do projeto
 /// não entra no arquivo (é o diretório de trabalho do terminal).
-pub fn script_cmd(env: &[(String, String)], exe: Option<&Path>, args: &[String]) -> Result<String, String> {
+/// `nova`: argumentos para abrir uma conversa nova se a de `args` (continuar)
+/// sair com erro, como quando não há conversa anterior na pasta.
+pub fn script_cmd(env: &[(String, String)], exe: Option<&Path>, args: &[String], nova: Option<&[String]>) -> Result<String, String> {
     let mut s = String::from("@echo off\r\nrem Gerado pelo JJPHPMY (Abrir com IA). Regravado a cada uso.\r\n");
     for (k, v) in env {
         // % vira %% para o cmd não expandir; aspas no set protegem & e |.
@@ -364,8 +423,14 @@ pub fn script_cmd(env: &[(String, String)], exe: Option<&Path>, args: &[String])
         if e.contains(['"', '%', '!', '\n', '\r']) {
             return Err(format!("Caminho da CLI inválido: {e}"));
         }
-        let extra: Vec<String> = args.iter().map(|a| arg_cmd(a)).collect();
-        s.push_str(&format!("call \"{e}\" {}\r\n", extra.join(" ")));
+        let linha = |a: &[String]| format!("call \"{e}\" {}", a.iter().map(|x| arg_cmd(x)).collect::<Vec<_>>().join(" ")).trim_end().to_string();
+        s.push_str(&linha(args));
+        s.push_str("\r\n");
+        if let Some(nova) = nova {
+            s.push_str("if errorlevel 1 (\r\n  echo.\r\n  echo Nao foi possivel continuar a ultima conversa: abrindo uma nova.\r\n  ");
+            s.push_str(&linha(nova));
+            s.push_str("\r\n)\r\n");
+        }
     }
     Ok(s)
 }
@@ -375,8 +440,8 @@ pub fn script_cmd(env: &[(String, String)], exe: Option<&Path>, args: &[String])
 pub fn abrir_terminal(cfg: &Config, layout: &Layout, pasta: &str, cli_id: &str, continuar: bool) -> Result<String, String> {
     let dir = super::resolver(Path::new(&cfg.settings.document_root), pasta, "")?;
     let dir = PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\"));
-    let (exe, args, nome): (Option<PathBuf>, Vec<String>, String) = if cli_id == "terminal" {
-        (None, vec![], "Terminal".into())
+    let (exe, (args, nova), nome): (Option<PathBuf>, (Vec<String>, Option<Vec<String>>), String) = if cli_id == "terminal" {
+        (None, (vec![], None), "Terminal".into())
     } else {
         let d = clis(cfg, layout, false);
         let cli = d.clis.iter().find(|c| c.id == cli_id).ok_or_else(|| format!("CLI desconhecida: {cli_id}"))?;
@@ -396,15 +461,25 @@ pub fn abrir_terminal(cfg: &Config, layout: &Layout, pasta: &str, cli_id: &str, 
                 .map_err(|e| format!("Não foi possível abrir o {}: {e}", cli.nome))?;
             return Ok(format!("Abrindo {pasta} no {}...", cli.nome));
         }
+        // Continua a última conversa da pasta quando a CLI tem essa opção;
+        // se não houver conversa anterior, o abrir.cmd abre uma nova.
+        let mut nova = None;
         if continuar {
-            if let Some(c) = CATALOGO.iter().find(|c| c.id == cli_id) {
+            if let Some(c) = CATALOGO.iter().find(|c| c.id == cli_id && !c.continuar.is_empty()) {
+                nova = Some(args.clone());
                 args.extend(c.continuar.iter().map(|a| a.to_string()));
             }
         }
-        (Some(PathBuf::from(caminho)), args, cli.nome.clone())
+        (Some(PathBuf::from(caminho)), (args, nova), cli.nome.clone())
     };
-    let env = crate::services::child_env(cfg, layout);
-    let script = script_cmd(&env, exe.as_deref(), &args)?;
+    let mut env = crate::services::child_env(cfg, layout);
+    // O Kimi Code usa o Git Bash; o Git portátil do JJPHPMY não fica no lugar padrão.
+    if cli_id == "kimi" && std::env::var_os("KIMI_SHELL_PATH").is_none() {
+        if let Some(bash) = crate::confgen::active_path(cfg, "git", None).map(|g| g.join("bin").join("bash.exe")).filter(|b| b.exists()) {
+            env.push(("KIMI_SHELL_PATH".into(), bash.to_string_lossy().into_owned()));
+        }
+    }
+    let script = script_cmd(&env, exe.as_deref(), &args, nova.as_deref())?;
     let arquivo = ia_dir(layout).join("abrir.cmd");
     fs::create_dir_all(ia_dir(layout)).map_err(|e| e.to_string())?;
     fs::write(&arquivo, script).map_err(|e| format!("Não foi possível gravar {}: {e}", arquivo.display()))?;
@@ -460,11 +535,16 @@ mod tests {
     #[test]
     fn launcher_script_never_carries_the_folder_and_escapes_percent() {
         let env = vec![("PATH".to_string(), r"C:\a b;C:\100%\bin".to_string())];
-        let s = script_cmd(&env, Some(Path::new(r"C:\Users\x\AppData\Roaming\npm\claude.cmd")), &["--continue".into(), "a b".into(), "x&calc".into()]).unwrap();
+        let s = script_cmd(&env, Some(Path::new(r"C:\Users\x\AppData\Roaming\npm\claude.cmd")), &["--continue".into(), "a b".into(), "x&calc".into()], None).unwrap();
         assert!(s.contains(r#"set "PATH=C:\a b;C:\100%%\bin""#));
         assert!(s.contains(r#"call "C:\Users\x\AppData\Roaming\npm\claude.cmd" --continue "a b" "x&calc""#));
-        assert!(script_cmd(&env, Some(Path::new(r"C:\x%PATH%\a.exe")), &[]).is_err());
-        assert!(!script_cmd(&env, None, &[]).unwrap().contains("call"));
+        assert!(!s.contains("errorlevel"));
+        assert!(script_cmd(&env, Some(Path::new(r"C:\x%PATH%\a.exe")), &[], None).is_err());
+        assert!(!script_cmd(&env, None, &[], None).unwrap().contains("call"));
+        // Continuar, com volta para uma conversa nova se não houver anterior.
+        let s = script_cmd(&env, Some(Path::new(r"C:\b\codex.cmd")), &["resume".into(), "--last".into()], Some(&[])).unwrap();
+        assert!(s.contains("call \"C:\\b\\codex.cmd\" resume --last\r\nif errorlevel 1 (\r\n"));
+        assert!(s.contains("  call \"C:\\b\\codex.cmd\"\r\n)\r\n"));
     }
 
     #[test]

@@ -476,6 +476,103 @@
       "fallbackVersions": [
         "0.71.1"
       ]
+    },
+    {
+      "id": "kilo",
+      "name": "Kilo CLI",
+      "category": "ia",
+      "description": "CLI de IA da Kilo Code para o terminal (comando kilo). O login é feito por você na primeira vez que abrir.",
+      "requires": [
+        "nodejs"
+      ],
+      "source": {
+        "type": "npm",
+        "url": "https://registry.npmjs.org/@kilocode%2Fcli",
+        "urlTemplate": "npm:@kilocode/cli@{v}",
+        "notes": "Instalado com o npm do JJPHPMY (npm install -g --prefix bin\\{id}\\{versão}); o npm confere a integridade."
+      },
+      "fallbackVersions": [
+        "7.8.40"
+      ]
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "category": "ia",
+      "description": "CLI de IA de código aberto para o terminal, com vários provedores (comando opencode). O login é feito por você na primeira vez que abrir.",
+      "requires": [
+        "nodejs"
+      ],
+      "source": {
+        "type": "npm",
+        "url": "https://registry.npmjs.org/opencode-ai",
+        "urlTemplate": "npm:opencode-ai@{v}",
+        "notes": "Instalado com o npm do JJPHPMY (npm install -g --prefix bin\\{id}\\{versão}); o npm confere a integridade."
+      },
+      "fallbackVersions": [
+        "1.19.6"
+      ]
+    },
+    {
+      "id": "kimi",
+      "name": "Kimi Code CLI",
+      "category": "ia",
+      "description": "CLI de IA da Moonshot AI para o terminal (comando kimi). Exige Node.js 22.19 ou mais novo e usa o Git Bash do Git. O login é feito por você na primeira vez que abrir.",
+      "requires": [
+        "nodejs",
+        "git"
+      ],
+      "source": {
+        "type": "npm",
+        "url": "https://registry.npmjs.org/@moonshot-ai%2Fkimi-code",
+        "urlTemplate": "npm:@moonshot-ai/kimi-code@{v}",
+        "notes": "Instalado com o npm do JJPHPMY (npm install -g --prefix bin\\{id}\\{versão}); o npm confere a integridade."
+      },
+      "fallbackVersions": [
+        "2.8.1"
+      ]
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro CLI",
+      "category": "ia",
+      "description": "CLI de IA da AWS (comando kiro-cli). Não tem pacote para instalação automática: o JJPHPMY abre a página oficial, e depois o \"Abrir com IA\" reconhece a instalação.",
+      "source": {
+        "type": "manual",
+        "url": "https://kiro.dev/docs/getting-started/installation/",
+        "notes": "Instalador próprio no site oficial"
+      },
+      "fallbackVersions": [
+        "site oficial"
+      ]
+    },
+    {
+      "id": "cursor-cli",
+      "name": "Cursor CLI",
+      "category": "ia",
+      "description": "CLI de IA do Cursor (comando agent). Instala pelo script oficial do PowerShell (irm 'https://cursor.com/install?win32=true' | iex): o JJPHPMY abre a página com as instruções.",
+      "source": {
+        "type": "manual",
+        "url": "https://cursor.com/docs/cli/installation",
+        "notes": "Script oficial de instalação; não está no npm"
+      },
+      "fallbackVersions": [
+        "site oficial"
+      ]
+    },
+    {
+      "id": "aider",
+      "name": "Aider",
+      "category": "ia",
+      "description": "CLI de IA de código aberto (Python). Instala pelo pip (python -m pip install aider-install e depois aider-install): o JJPHPMY abre a página oficial com as instruções.",
+      "source": {
+        "type": "manual",
+        "url": "https://aider.chat/docs/install.html",
+        "notes": "Pacote Python (pip), não está no npm"
+      },
+      "fallbackVersions": [
+        "site oficial"
+      ]
     }
   ]
 }

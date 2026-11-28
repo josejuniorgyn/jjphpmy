@@ -338,7 +338,6 @@
   "Terminal simples": "ターミナルのみ",
   "Só o terminal na pasta do projeto": "プロジェクトフォルダーでターミナルだけ開く",
   "Nenhuma CLI de IA encontrada. Veja Configurações → Integração com IA.": "AI CLI が見つかりません。設定 → AI 連携 を確認してください。",
-  "continuar a última conversa": "前回の会話を続ける",
   "Comando copiado.": "コマンドをコピーしました。",
   "Procurando as CLIs de IA...": "AI CLI を検索中…",
   "Informe o nome e o executável.": "名前と実行ファイルを入力してください。",

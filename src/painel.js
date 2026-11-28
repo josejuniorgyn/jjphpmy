@@ -1091,8 +1091,8 @@ function botaoIa(pasta, classe = "link") {
     };
     const instaladas = IA.clis.filter((c) => c.instalada);
     for (const c of instaladas) {
-      item(c.modo === "editor" ? `${c.nome} (${t("editor")})` : c.nome, c.id, false, c.caminho);
-      if (c.continuar) item(`${c.nome} — ${t("continuar a última conversa")}`, c.id, true);
+      // Só o nome: abre continuando a última conversa da pasta, quando a CLI tem essa opção.
+      item(c.modo === "editor" ? `${c.nome} (${t("editor")})` : c.nome, c.id, !!c.continuar, c.caminho);
     }
     if (!instaladas.length) menu.append(el("div", "hint ia-vazio", "Nenhuma CLI de IA encontrada. Veja Configurações → Integração com IA."));
     item("Terminal simples", "terminal", false, "Só o terminal na pasta do projeto");
