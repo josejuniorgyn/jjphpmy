@@ -81,11 +81,12 @@ function formNovaFeature(box) {
   const form = el("div", "orq-form");
   const projetos = (PAINEL.dados?.projetos ?? []).filter((p) => !p.naoProjeto && p.git?.tem).sort((a, b) => a.pasta.localeCompare(b.pasta));
   const campo = (rotulo, input) => {
-    const l = el("label", "orq-campo");
+    const l = el("label", "stack orq-campo");
     l.append(el("span", null, rotulo), input);
     return l;
   };
   const nome = el("input");
+  nome.type = "text";
   nome.maxLength = 80;
   nome.placeholder = "Ex.: Assign por estado do workflow";
   const pedido = el("textarea", "ia-orientacao");
@@ -118,7 +119,7 @@ function formNovaFeature(box) {
   custo.min = "0";
   custo.step = "0.5";
   custo.placeholder = "sem limite";
-  const criar = botao("Criar e começar", "", async () => {
+  const criar = botao("Criar e começar", "primary", async () => {
     const nova = {
       nome: nome.value.trim(),
       pedido: pedido.value.trim(),
@@ -226,10 +227,10 @@ function detalheFeature(f) {
     });
   if (f.estado === "aguardando") {
     const fase = FASES_ORQ.find(([id]) => id === f.fase)?.[1] ?? f.fase;
-    acoes.append(agir(`Aprovar ${fase} e seguir`, "orq_aprovar", ""));
+    acoes.append(agir(`Aprovar ${fase} e seguir`, "orq_aprovar", "primary"));
   }
   if (f.estado === "rodando") acoes.append(agir("Pausar", "orq_pausar"));
-  if (f.estado === "pausada") acoes.append(agir("Retomar", "orq_retomar", ""));
+  if (f.estado === "pausada") acoes.append(agir("Retomar", "orq_retomar", "primary"));
   if (!["concluida", "cancelada"].includes(f.estado)) acoes.append(agir("Cancelar feature", "orq_cancelar", "link danger", "Cancelar a feature? As execuções param; os arquivos ficam e cada execução continua com o Desfazer no histórico."));
   box.append(acoes);
 
@@ -354,11 +355,11 @@ function formEntrega(f, p) {
     box.append(el("span", "orq-rotulo", `Commit de ${p.pasta} (branch ${p.branch})`), msg);
     linha.append(
       botao("Commit", "secondary", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: false }, "Fazer o commit (git add -A + commit)")),
-      botao("Commit e push", "", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: true }, `Fazer o commit e enviar para origin/${p.branch}`)),
+      botao("Commit e push", "primary", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: true }, `Fazer o commit e enviar para origin/${p.branch}`)),
     );
   } else {
     box.append(el("span", "orq-rotulo", `${p.pasta}: commit ${p.entrega.commit.slice(0, 8)} feito.`));
-    linha.append(botao("Push", "", () => fazer("orq_push", { id: f.id, pasta: p.pasta }, `Enviar para origin/${p.branch}`)));
+    linha.append(botao("Push", "primary", () => fazer("orq_push", { id: f.id, pasta: p.pasta }, `Enviar para origin/${p.branch}`)));
   }
   box.append(linha);
   return box;

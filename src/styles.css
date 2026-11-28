@@ -498,3 +498,6 @@ p.error, li.error { color: var(--error); }
 .orq-subabas button.ativo { border-color: var(--accent); color: var(--accent); }
 .orq-evento { border-bottom: 1px solid var(--border); }
 @media (max-width: 760px) { .orq-fases { grid-template-columns: repeat(3, 1fr); } }
+.ia-lado col.ia-col-n { width: 48px; }
+.orq-campo input[type="text"], .orq-campo select { max-width: 520px; }
+.orq-campo input[type="number"] { width: 140px; }

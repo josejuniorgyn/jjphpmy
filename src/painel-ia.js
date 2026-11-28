@@ -153,6 +153,10 @@ function paresDiff(texto) {
 
 function tabelaLado(texto) {
   const tab = el("table", "ia-lado");
+  // Larguras pelo colgroup: com table-layout fixed, a 1ª linha (cabeçalho do trecho, colspan 4) as dividiria igual.
+  const cols = el("colgroup");
+  for (const c of ["ia-col-n", "ia-col-t", "ia-col-n", "ia-col-t"]) cols.append(el("col", c));
+  tab.append(cols);
   for (const par of paresDiff(texto)) {
     const tr = el("tr");
     if (!Array.isArray(par)) {
@@ -256,7 +260,9 @@ function listaArquivosIa(box, arquivos, pasta, opcoes) {
       diff.hidden = !diff.hidden;
       if (!diff.hidden && !diff.childElementCount) blocoDiff(diff, (revelar) => opcoes.diff(a.caminho, revelar));
     });
-    li.append(el("span", `pp-status st-${a.status === "?" ? "U" : a.status}`, a.status === "?" ? "novo" : a.status), " ", nome);
+    const st = el("span", `pp-status st-${a.status === "?" ? "U" : a.status}`, a.status === "?" ? "N" : a.status);
+    st.title = { "?": "novo (não versionado)", A: "criado", M: "modificado", D: "apagado" }[a.status] ?? a.status;
+    li.append(st, " ", nome);
     if (opcoes.desfazer) {
       li.append(
         botao("Desfazer", "link danger", async () => {
@@ -393,7 +399,7 @@ async function abaIa(box, extra) {
       await salvarModelos(IAR.modelos.filter((_, j) => j !== i));
     });
 
-    const enviar = botao("Enviar", "", () => enviarIa());
+    const enviar = botao("Enviar", "primary", () => enviarIa());
     const parar = botao("Parar", "secondary", async () => {
       const a = iaAtivaEm(pasta);
       if (!a) return;
