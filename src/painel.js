@@ -20,6 +20,16 @@ const STACK_NOMES = {
 
 /* ---------- Utilidades ---------- */
 
+/** Tradução de um pedaço de texto que vai montado com valores (o dicionário do
+ *  main.js ou do web-inicio.js só traduz frases inteiras do DOM). */
+function t(texto) {
+  try {
+    return (typeof dict !== "undefined" && dict[texto]) || texto;
+  } catch {
+    return texto;
+  }
+}
+
 function lerPref(chave, padrao) {
   try {
     return localStorage.getItem(chave) ?? padrao;
@@ -220,7 +230,7 @@ function renderResumo() {
     item(r.sujos, "com alterações", "Projetos com alterações não commitadas"),
     item(r.parados90d, "parados", "Sem commit e sem arquivo modificado há mais de 90 dias"),
   );
-  $("#pg-quando").textContent = PAINEL.dados.geradoEm ? `Atualizado ${relativo(PAINEL.dados.geradoEm)}` : "";
+  $("#pg-quando").textContent = PAINEL.dados.geradoEm ? `${t("Atualizado")} ${relativo(PAINEL.dados.geradoEm)}` : "";
   const famSel = $("#pg-familia");
   if (famSel) {
     const atual = filtro.familia;
@@ -310,10 +320,10 @@ function cartao(p) {
   const fam = familiaPorId(p.familia);
   if (fam || p.semelhantes?.length) {
     const rel = el("div", "pg-rel");
-    if (fam) rel.append(selo(`Família: ${fam.nome}`, "familia"));
+    if (fam) rel.append(selo(`${t("Família:")} ${fam.nome}`, "familia"));
     if (p.semelhantes?.length) {
       const nomes = p.semelhantes.slice(0, 3).map((s) => s.pasta).join(", ");
-      const s = el("span", "hint", ` Semelhante a: ${nomes}${p.semelhantes.length > 3 ? ` e mais ${p.semelhantes.length - 3}` : ""}`);
+      const s = el("span", "hint", ` ${t("Semelhante a:")} ${nomes}${p.semelhantes.length > 3 ? ` ${t("e mais")} ${p.semelhantes.length - 3}` : ""}`);
       rel.append(s);
     }
     c.append(rel);
@@ -1299,7 +1309,7 @@ async function abaGraficos(box) {
 
   grafico(grade, "Commits por semana (52 semanas)", 180, {
     type: "bar",
-    data: { labels: st.semanas52.map((_, i) => inicioSemana(i, 52)), datasets: [{ label: "Commits", data: st.semanas52, backgroundColor: PALETA[0] }] },
+    data: { labels: st.semanas52.map((_, i) => inicioSemana(i, 52)), datasets: [{ label: t("Commits"), data: st.semanas52, backgroundColor: PALETA[0] }] },
     options: { ...semLegenda, scales: { x: { ticks: { maxTicksLimit: 13 } }, y: { beginAtZero: true, ticks: { precision: 0 } } } },
   });
 
@@ -1310,8 +1320,8 @@ async function abaGraficos(box) {
     data: {
       labels: meses.map(nomeMes),
       datasets: [
-        { label: "Adicionadas", data: meses.map((m) => porMes[m]?.mais ?? 0), backgroundColor: PALETA[2] },
-        { label: "Removidas", data: meses.map((m) => -(porMes[m]?.menos ?? 0)), backgroundColor: PALETA[3] },
+        { label: t("Adicionadas"), data: meses.map((m) => porMes[m]?.mais ?? 0), backgroundColor: PALETA[2] },
+        { label: t("Removidas"), data: meses.map((m) => -(porMes[m]?.menos ?? 0)), backgroundColor: PALETA[3] },
       ],
     },
     options: {
@@ -1400,7 +1410,7 @@ function renderGraficoResumo() {
   const top = Object.entries(totais).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p]) => p);
   const datasets = top.map((p, i) => ({ label: p, data: semanas.map((s) => s.porProjeto[p] ?? 0), backgroundColor: PALETA[i] }));
   const outros = semanas.map((s) => Object.entries(s.porProjeto).filter(([p]) => !top.includes(p)).reduce((a, [, n]) => a + n, 0));
-  if (outros.some(Boolean)) datasets.push({ label: "Outros", data: outros, backgroundColor: PALETA[7] });
+  if (outros.some(Boolean)) datasets.push({ label: t("Outros"), data: outros, backgroundColor: PALETA[7] });
   graficoResumo?.destroy();
   Chart.defaults.color = corCss("--muted");
   Chart.defaults.borderColor = corCss("--border");

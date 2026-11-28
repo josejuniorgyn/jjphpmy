@@ -28,6 +28,7 @@ instalados com um clique, só o que você escolher.
 - 🔒 **Downloads oficiais e verificados:** cada programa vem do site oficial do projeto, com conferência SHA-256 quando a fonte publica o hash.
 - 🧩 **Dependências automáticas:** marcou o phpMyAdmin? PHP, MySQL e Apache são marcados sozinhos.
 - 🌐 **Sites `.test` automáticos:** crie uma pasta em `www` e ela vira `http://nome-da-pasta.test`, inclusive com HTTPS.
+- 📊 **Painel de Projetos:** todos os projetos de `www` num só lugar, com git, gráficos, arquivos e projetos semelhantes, também em `http://localhost`.
 - 🛡️ **Não pede administrador** para instalar nem para usar (só o Windows pede permissão uma vez para atualizar o arquivo `hosts`).
 - 🔄 **Atualiza sozinho** pelo GitHub, com assinatura digital.
 - 🌍 **Em português do Brasil** e mais 8 idiomas: English, Español, Français, Deutsch, Italiano, 简体中文, 日本語 e Русский.
@@ -46,6 +47,16 @@ instalados com um clique, só o que você escolher.
 Escolha a versão de cada um ou deixe em **Mais recente**. Dá para ter várias versões instaladas e trocar a ativa com um clique.
 
 ## Recursos
+
+### 📊 Painel de Projetos
+Uma visão geral de todos os projetos da pasta `www`, na aba **Painel de Projetos** e também em **`http://localhost/`** (ou `http://localhost/_jjphpmy/`).
+
+- **Painel geral:** totais (projetos, commits em 7 e 30 dias, alterações não commitadas, parados), gráfico de commits por semana, busca, filtros por stack, git, atividade e família, e ordem por nome (A–Z, Z–A) ou pelo commit mais e menos recente. Pastas que não são projeto podem ser escondidas.
+- **Repositórios em subpastas:** uma pasta com vários repositórios git dentro (por exemplo `meucliente/sistema/backend` e `frontend`) vira um projeto para cada repositório.
+- **Painel de cada projeto:** README, linguagens e dependências; commits com diff; gráficos (commits por semana, linhas por mês, horários, autores, arquivos mais alterados); árvore de arquivos com visualizador. Valores de `.env` e chaves ficam escondidos até você pedir.
+- **Projetos semelhantes:** encontra cópias e sistemas que compartilham o mesmo núcleo de código, agrupa em famílias e compara dois projetos lado a lado.
+- **Abrir no VS Code** com um clique.
+- **Só leitura e seguro:** o git nunca acessa a internet pelo painel, e a página web só responde neste computador (nunca pelo link do Compartilhar).
 
 ### 🚀 Novo projeto com um clique
 Escolha um modelo, digite o nome e pronto: o projeto é criado em `www` e já abre em `http://nome.test`.
@@ -113,6 +124,11 @@ Iniciar com o Windows, idioma da interface (português, inglês, espanhol, franc
 Inicie, pare e reinicie cada serviço, ou todos de uma vez. Veja o status (rodando em verde, parado em vermelho), mude as portas, ligue o HTTPS e abra um **Terminal** já com PHP, Composer, Node.js e Git no PATH.
 
 ![Aba Serviços e Portas](assets/screenshots/servicos.png)
+
+### Painel de Projetos
+Todos os projetos de `www` em cards ou em lista, com totais, gráfico de commits, filtros e ordem. Clique num projeto para ver README, commits, gráficos, arquivos e projetos semelhantes. *(Print com projetos de exemplo.)*
+
+![Aba Painel de Projetos](assets/screenshots/painel.png)
 
 ### Projetos
 Crie um projeto novo com um clique: Laravel + Vue, React ou Livewire, Laravel, Symfony, Vite + Vue, React ou Svelte, ou PHP puro. A saída do Composer e do npm aparece na tela, e o site `{nome}.test` fica pronto no final.
@@ -191,7 +207,7 @@ O JJPHPMY é **software livre**, distribuído sob a **[GNU GPL v3.0](LICENSE)** 
 - 📝 Os créditos ao autor e o aviso de licença devem ser mantidos.
 - 🔓 Quem distribuir uma versão modificada precisa disponibilizar o código-fonte sob a mesma licença GPL-3.0: derivados do JJPHPMY continuam sempre abertos.
 
-Os programas que o JJPHPMY baixa (Apache, PHP, MySQL etc.) têm as licenças dos seus próprios projetos.
+Os programas que o JJPHPMY baixa (Apache, PHP, MySQL etc.) têm as licenças dos seus próprios projetos. As bibliotecas incluídas no Painel de Projetos (marked, DOMPurify, highlight.js e Chart.js) estão listadas em [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 <div align="center">
 
