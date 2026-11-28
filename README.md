@@ -23,12 +23,13 @@ instalados com um clique, só o que você escolher.
 
 ## Por que usar o JJPHPMY?
 
-- 🪶 **Leve de verdade:** o instalador tem cerca de 2,6 MB. Nada vem embutido: você instala só o que vai usar.
+- 🪶 **Leve de verdade:** o instalador tem cerca de 3 MB. Nada vem embutido: você instala só o que vai usar.
 - ⚡ **Um clique para tudo:** escolha os programas, clique em **Instalar** e depois em **Iniciar tudo**.
 - 🔒 **Downloads oficiais e verificados:** cada programa vem do site oficial do projeto, com conferência SHA-256 quando a fonte publica o hash.
 - 🧩 **Dependências automáticas:** marcou o phpMyAdmin? PHP, MySQL e Apache são marcados sozinhos.
 - 🌐 **Sites `.test` automáticos:** crie uma pasta em `www` e ela vira `http://nome-da-pasta.test`, inclusive com HTTPS.
 - 📊 **Painel de Projetos:** todos os projetos de `www` num só lugar, com git, gráficos, arquivos e projetos semelhantes, também em `http://localhost`.
+- 🤖 **IA no terminal:** instale Claude Code, Codex, Gemini e outras CLIs de IA pela aba Pacotes e abra qualquer projeto nelas com um clique.
 - 🛡️ **Não pede administrador** para instalar nem para usar (só o Windows pede permissão uma vez para atualizar o arquivo `hosts`).
 - 🔄 **Atualiza sozinho** pelo GitHub, com assinatura digital.
 - 🌍 **Em português do Brasil** e mais 8 idiomas: English, Español, Français, Deutsch, Italiano, 简体中文, 日本語 e Русский.
@@ -42,6 +43,7 @@ instalados com um clique, só o que você escolher.
 | Bancos de dados | **MySQL**, **MariaDB**, **PostgreSQL**, **MongoDB**, **phpMyAdmin**, **Adminer** |
 | Busca (opcional, pesado) | **OpenSearch** e **Elasticsearch** (para Magento), com memória limitada a 1 GB |
 | Cache | **Redis**, **Memcached** |
+| Inteligência artificial (CLIs) | **Claude Code**, **Codex CLI**, **GitHub Copilot CLI**, **Gemini CLI**, **Kilo CLI**, **OpenCode** e **Kimi Code CLI** (pelo npm, com o Node.js do JJPHPMY), e atalhos para as páginas oficiais do **Kiro CLI**, do **Cursor CLI** e do **Aider** |
 | Ferramentas | **Mailpit** (caixa de e-mails de teste), **Git** + Git Bash, **Notepad++**, **WinSCP** (SFTP/FTP), **Cloudflare Tunnel** e atalho para o **FileZilla** |
 
 Escolha a versão de cada um ou deixe em **Mais recente**. Dá para ter várias versões instaladas e trocar a ativa com um clique.
@@ -56,6 +58,7 @@ Uma visão geral de todos os projetos da pasta `www`, na aba **Painel de Projeto
 - **Painel de cada projeto:** README, linguagens e dependências; commits com diff; gráficos (commits por semana, linhas por mês, horários, autores, arquivos mais alterados); árvore de arquivos com visualizador. Valores de `.env` e chaves ficam escondidos até você pedir.
 - **Projetos semelhantes:** encontra cópias e sistemas que compartilham o mesmo núcleo de código, agrupa em famílias e compara dois projetos lado a lado.
 - **Abrir no VS Code** com um clique.
+- **Abrir com IA:** abre o projeto no terminal com a CLI de IA escolhida (Claude Code, Codex, Copilot, Gemini, Kilo, OpenCode, Kimi, Kiro, Cursor CLI, Aider ou uma que você cadastrar), já continuando a última conversa daquela pasta, ou num editor com IA (Antigravity, Cursor, Windsurf). O login em cada IA é feito por você.
 - **Só leitura e seguro:** o git nunca acessa a internet pelo painel, e a página web só responde neste computador (nunca pelo link do Compartilhar).
 
 ### 🚀 Novo projeto com um clique
