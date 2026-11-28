@@ -339,10 +339,15 @@ mod tests {
     }
 
     fn get_path(port: u16, host: &str, path: &str) -> String {
+        get_with(port, host, path, "")
+    }
+
+    /// GET com cabeçalhos extras (`extra` = "Nome: valor\r\n...").
+    fn get_with(port: u16, host: &str, path: &str, extra: &str) -> String {
         use std::io::{Read, Write};
         let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         s.set_read_timeout(Some(std::time::Duration::from_secs(20))).unwrap();
-        write!(s, "GET {path} HTTP/1.0\r\nHost: {host}\r\n\r\n").unwrap();
+        write!(s, "GET {path} HTTP/1.0\r\nHost: {host}\r\n{extra}\r\n").unwrap();
         let mut out = String::new();
         let _ = s.read_to_string(&mut out);
         out
@@ -402,9 +407,15 @@ mod tests {
 
         // Xdebug no PHP principal (TS) e no PHP do site.
         let phps: Vec<InstalledPackage> = cfg.installed.iter().filter(|p| p.id == "php").cloned().collect();
-        let msgs = tauri::async_runtime::block_on(crate::xdebug::ensure(&phps)).unwrap_or_else(|e| panic!("{e}"));
-        println!("xdebug: {msgs:?}");
-        cfg.settings.xdebug = true;
+        // Um PHP recém-lançado pode ainda não ter Xdebug: aí o teste segue sem ele.
+        match tauri::async_runtime::block_on(crate::xdebug::ensure(&phps)) {
+            Ok(msgs) => {
+                println!("xdebug: {msgs:?}");
+                cfg.settings.xdebug = true;
+            }
+            Err(e) => println!("xdebug indisponível (segue sem): {e}"),
+        }
+        let xd = if cfg.settings.xdebug { "xdebug" } else { "sem" };
 
         let www = layout.dir(&["www"]);
         for site in ["novo", "velho"] {
@@ -435,11 +446,16 @@ mod tests {
 
         for (port, server, main_sapi) in [(18095, "Apache", "apache2handler"), (18096, "Nginx", "cgi-fcgi")] {
             let novo = get(port, "novo.test");
-            check(&format!("{server} novo.test (PHP padrão)"), novo.contains(main_sapi) && novo.ends_with("xdebug"), novo);
+            check(&format!("{server} novo.test (PHP padrão)"), novo.contains(main_sapi) && novo.ends_with(xd), novo);
             let velho = get(port, "velho.test");
             check(&format!("{server} velho.test (PHP {old})"), velho.starts_with(&format!("{old}|cgi-fcgi")) || velho.starts_with(&format!("{}|cgi-fcgi", old.split('-').next().unwrap())), velho);
             let adminer = get_path(port, "localhost", "/adminer/");
             check(&format!("{server} /adminer"), adminer.contains("Adminer"), adminer.lines().next().unwrap_or("").to_string());
+            // Pelo nome de um site (é assim que o túnel chega) e com cabeçalho do Cloudflare: recusado.
+            let by_site = get_path(port, "velho.test", "/adminer/");
+            check(&format!("{server} /adminer pelo site (recusar)"), !by_site.contains("Adminer"), by_site.lines().next().unwrap_or("").to_string());
+            let by_cf = get_with(port, "localhost", "/adminer/", "Cf-Ray: 8f00000000000000-GRU\r\nCf-Connecting-IP: 203.0.113.7\r\n");
+            check(&format!("{server} /adminer com Cf-Ray (recusar)"), by_cf.contains(" 403 "), by_cf.lines().next().unwrap_or("").to_string());
         }
 
         // WP-CLI pelo wp.bat, com o PHP principal no PATH.
@@ -484,6 +500,15 @@ mod tests {
                     }
                 }
                 check("Túnel", body.contains("cgi-fcgi"), format!("{url} -> {body}"));
+                // O Adminer não pode abrir pelo link público.
+                let r = tauri::async_runtime::block_on(async {
+                    let r = reqwest::get(format!("{}/adminer/", url.trim_end_matches('/'))).await?;
+                    Ok::<_, reqwest::Error>((r.status().as_u16(), r.text().await?))
+                });
+                match r {
+                    Ok((status, b)) => check("Túnel /adminer (recusar)", !b.contains("Adminer"), format!("HTTP {status}")),
+                    Err(e) => check("Túnel /adminer (recusar)", false, e.to_string()),
+                }
                 t.stop("velho.test");
             }
             Err(e) => check("Túnel", false, e),
