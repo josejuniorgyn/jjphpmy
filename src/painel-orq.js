@@ -373,16 +373,16 @@ function formEntrega(f, p) {
     renderOrq();
   };
   const linha = el("div", "ia-linha");
-  if (!p.entrega.commit) {
-    box.append(el("span", "orq-rotulo", `Commit de ${p.pasta} (branch ${p.branch})`), msg);
-    linha.append(
-      botao("Commit", "secondary", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: false }, "Fazer o commit (git add -A + commit)")),
-      botao("Commit e push", "primary", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: true }, `Fazer o commit e enviar para origin/${p.branch}`)),
-    );
-  } else {
-    box.append(el("span", "orq-rotulo", `${p.pasta}: commit ${p.entrega.commit.slice(0, 8)} feito.`));
-    linha.append(botao("Push", "primary", () => fazer("orq_push", { id: f.id, pasta: p.pasta }, `Enviar para origin/${p.branch}`)));
-  }
+  // Commit sempre disponível até o push: uma correção depois do commit gera alterações novas.
+  const titulo = p.entrega.commit
+    ? `${p.pasta}: commit ${p.entrega.commit.slice(0, 8)} feito. Se houver alterações novas (ex.: depois de uma correção), faça outro commit.`
+    : `Commit de ${p.pasta} (branch ${p.branch})`;
+  box.append(el("span", "orq-rotulo", titulo), msg);
+  linha.append(
+    botao("Commit", "secondary", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: false }, "Fazer o commit (git add -A + commit)")),
+    botao("Commit e push", p.entrega.commit ? "secondary" : "primary", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: true }, `Fazer o commit e enviar para origin/${p.branch}`)),
+  );
+  if (p.entrega.commit) linha.append(botao("Push", "primary", () => fazer("orq_push", { id: f.id, pasta: p.pasta }, `Enviar para origin/${p.branch}`)));
   box.append(linha);
   return box;
 }

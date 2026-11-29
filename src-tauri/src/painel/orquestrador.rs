@@ -994,6 +994,9 @@ pub fn corrigir(id: &str, pasta: &str, observacao: &str) -> Result<(), String> {
         let p = f.projetos.iter_mut().find(|p| p.pasta == pasta).ok_or("Projeto não está na feature.")?;
         p.tarefas.insert("correcao".into(), Tarefa { obs: Some(observacao.chars().take(5000).collect()), ..Tarefa::pendente() });
         p.tarefas.insert("review".into(), Tarefa::pendente());
+        // A correção gera alterações novas: a entrega (commit/push) fica disponível de novo.
+        p.entrega.push = None;
+        p.entrega.erro = None;
         entrar_na_fase(f, "review");
         Ok(())
     })?;
