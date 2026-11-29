@@ -16,6 +16,9 @@ if ($entrada -match '<!-- arquivo: (\S+) -->') {
   }
   Texto "Vou responder."
   Texto "<!-- arquivo: $nome -->`n$doc`n<!-- fim -->"
+} elseif ($entrada -match 'Corrija os problemas') {
+  Set-Content -Path "corrigido.txt" -Value "corrigido"
+  Texto "Corrigi os problemas do review."
 } elseif ($entrada -match 'fatia (S\d+)') {
   $s = $Matches[1]
   Set-Content -Path "feito-$s.txt" -Value "ok $s"

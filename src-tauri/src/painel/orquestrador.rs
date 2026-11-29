@@ -426,6 +426,22 @@ fn orientacao_review(f: &Feature, p: &ProjetoFeature, diff: &str, t: &Tarefa) ->
     )
 }
 
+fn orientacao_correcao(f: &Feature, p: &ProjetoFeature, t: &Tarefa) -> String {
+    let testes = if f.modo_build == "comandos" { " Rode os testes relevantes antes de terminar." } else { "" };
+    format!(
+        "Corrija os problemas apontados em specs/{}/review.md deste projeto ({}), começando pelos de gravidade ALTA e depois os \
+         de MÉDIA, sempre seguindo specs/{}/spec.md e specs/{}/contratos.md.{} Não faça commit nem push. Não altere os arquivos \
+         de specs/{}/. Ao terminar, resuma em poucas linhas o que corrigiu e o que ficou de fora (e por quê).{}",
+        f.id,
+        p.pasta,
+        f.id,
+        f.id,
+        testes,
+        f.id,
+        obs(t)
+    )
+}
+
 /// Árvore com o estado atual do projeto (commitado + alterado + novo).
 fn arvore_atual(ctx: &Contexto, dir: &Path, id: &str) -> Result<String, String> {
     let idx = dir_features(&ctx.layout).join(id).join("atual.index");
@@ -554,9 +570,22 @@ fn proximas(f: &Feature) -> Vec<Proxima> {
             if let Some(x) = p.fatias.iter().find(|x| x.tarefa.status == "pendente") {
                 v.push(Proxima { pasta: p.pasta.clone(), chave: format!("build:{}", x.id) });
             }
-        } else if let Some(t) = p.tarefas.get(&f.fase) {
-            if t.status == "pendente" {
-                v.push(Proxima { pasta: p.pasta.clone(), chave: f.fase.clone() });
+        } else {
+            // "Corrigir com IA": a correção roda antes da nova review do projeto.
+            if f.fase == "review" {
+                match p.tarefas.get("correcao").map(|t| t.status.as_str()) {
+                    Some("pendente") => {
+                        v.push(Proxima { pasta: p.pasta.clone(), chave: "correcao".into() });
+                        continue;
+                    }
+                    Some("rodando") | Some("erro") => continue,
+                    _ => {}
+                }
+            }
+            if let Some(t) = p.tarefas.get(&f.fase) {
+                if t.status == "pendente" {
+                    v.push(Proxima { pasta: p.pasta.clone(), chave: f.fase.clone() });
+                }
             }
         }
     }
@@ -571,10 +600,17 @@ fn fase_terminou(f: &Feature) -> (bool, Vec<String>) {
         let ts: Vec<(&str, &Tarefa)> = if f.fase == "build" {
             p.fatias.iter().map(|x| (x.id.as_str(), &x.tarefa)).collect()
         } else {
-            p.tarefas.get(&f.fase).map(|t| vec![(f.fase.as_str(), t)]).unwrap_or_default()
+            let mut v: Vec<(&str, &Tarefa)> = Vec::new();
+            if f.fase == "review" {
+                if let Some(c) = p.tarefas.get("correcao") {
+                    v.push(("correcao", c));
+                }
+            }
+            v.extend(p.tarefas.get(&f.fase).map(|t| (f.fase.as_str(), t)));
+            v
         };
-        // Build: um erro para o projeto; as fatias seguintes ficam pendentes.
-        let parou = f.fase == "build" && ts.iter().any(|(_, t)| t.status == "erro");
+        // Build (e correção): um erro para o projeto; o que vem depois fica pendente.
+        let parou = (f.fase == "build" || f.fase == "review") && ts.iter().any(|(_, t)| t.status == "erro");
         for (nome, t) in ts {
             match t.status.as_str() {
                 "erro" => erros.push(format!("{} ({nome}): {}", p.pasta, t.erro.clone().unwrap_or_default())),
@@ -689,6 +725,10 @@ fn iniciar_tarefa(ctx: &Contexto, f: &mut Feature, prox: &Proxima) -> Result<boo
         "review" => {
             let diff = diff_desde_base(ctx, &dir, f, &p)?;
             (orientacao_review(f, &p, &diff, &t), Modo::Planejar, vec![], false)
+        }
+        "correcao" => {
+            let modo = if f.modo_build == "comandos" { Modo::Comandos } else { Modo::Editar };
+            (orientacao_correcao(f, &p, &t), modo, vec![], false)
         }
         c if c.starts_with("build:") => {
             let fatia = p.fatias.iter().find(|x| format!("build:{}", x.id) == c).ok_or("Fatia não encontrada.")?;
@@ -937,6 +977,30 @@ pub fn refazer(id: &str, pasta: &str, observacao: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// "Corrigir com IA": uma execução no modo do Build com o review.md como
+/// orientação; depois, nova review do projeto e novo Sync.
+pub fn corrigir(id: &str, pasta: &str, observacao: &str) -> Result<(), String> {
+    com_feature(id, |ctx, f| {
+        let pode = f.estado == "concluida" || (f.estado == "aguardando" && (f.fase == "review" || f.fase == "sync"));
+        if !pode {
+            return Err("Corrigir com IA fica disponível depois da review.".into());
+        }
+        if ia_run::ocupada(pasta) {
+            return Err("Há uma IA trabalhando neste projeto.".into());
+        }
+        if ler_doc(&ctx.www, pasta, id, "review.md").is_none() {
+            return Err("Este projeto ainda não tem review.md.".into());
+        }
+        let p = f.projetos.iter_mut().find(|p| p.pasta == pasta).ok_or("Projeto não está na feature.")?;
+        p.tarefas.insert("correcao".into(), Tarefa { obs: Some(observacao.chars().take(5000).collect()), ..Tarefa::pendente() });
+        p.tarefas.insert("review".into(), Tarefa::pendente());
+        entrar_na_fase(f, "review");
+        Ok(())
+    })?;
+    avancar(id);
+    Ok(())
+}
+
 pub fn pausar(id: &str) -> Result<(), String> {
     com_feature(id, |_, f| {
         if f.estado != "rodando" {
@@ -1144,6 +1208,17 @@ mod tests {
         assert!(proximas(&f).is_empty());
         let (fim, erros) = fase_terminou(&f);
         assert!(fim && erros.len() == 1);
+        // Correção: roda antes da nova review e segura a fase até terminar.
+        let mut g = Feature { fase: "review".into(), ..Default::default() };
+        let mut q = ProjetoFeature { pasta: "b".into(), ..Default::default() };
+        q.tarefas.insert("review".into(), Tarefa::pendente());
+        q.tarefas.insert("correcao".into(), Tarefa::pendente());
+        g.projetos.push(q);
+        assert_eq!(proximas(&g), vec![Proxima { pasta: "b".into(), chave: "correcao".into() }]);
+        g.projetos[0].tarefas.get_mut("correcao").unwrap().status = "rodando".into();
+        assert!(proximas(&g).is_empty() && !fase_terminou(&g).0);
+        g.projetos[0].tarefas.get_mut("correcao").unwrap().status = "ok".into();
+        assert_eq!(proximas(&g), vec![Proxima { pasta: "b".into(), chave: "review".into() }]);
         assert_eq!(proxima_fase("planos"), Some("build"));
         assert_eq!(proxima_fase("sync"), None);
     }
@@ -1266,6 +1341,15 @@ mod tests_real {
         let alt = alteracoes_projeto(&id, "meucliente_api").unwrap();
         assert!(alt.iter().any(|m| m.caminho == "feito-S1.txt" && m.status == "A"), "{alt:?}");
         assert!(diff_projeto(&id, "meucliente_api", "feito-S2.txt", false).unwrap().texto.contains("+ok S2"));
+
+        // Corrigir com IA: correção no projeto, nova review e novo Sync.
+        corrigir(&id, "meucliente_api", "Foque no que é alto.").unwrap();
+        let f = esperar(&layout, &id, |f| f.estado == "concluida" && f.projetos[0].tarefas.get("correcao").is_some_and(|t| t.status == "ok"), "correção e nova review");
+        assert!(www.join("meucliente_api").join("corrigido.txt").exists());
+        assert_eq!(f.projetos[0].tarefas["review"].status, "ok");
+        assert!(f.projetos[1].tarefas.get("correcao").is_none());
+        assert!(corrigir(&id, "meucliente_bff", "").is_ok());
+        let f = esperar(&layout, &id, |f| f.estado == "concluida" && f.projetos[1].tarefas.get("correcao").is_some_and(|t| t.status == "ok"), "segunda correção");
 
         // Commit e push aprovados (push só no projeto com remoto).
         assert!(push(&id, "meucliente_api").unwrap_err().contains("commit antes"));

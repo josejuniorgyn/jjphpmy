@@ -309,11 +309,33 @@ function abaGeralOrq(box, f) {
         renderOrq();
       }));
     }
+    // "Corrigir com IA": depois da review, manda uma IA corrigir o review.md (e revisa de novo).
+    const posReview = f.estado === "concluida" || (f.estado === "aguardando" && ["review", "sync"].includes(f.fase));
+    if (posReview && p.tarefas.review?.status === "ok" && !iaAtivaEm(p.pasta)) {
+      acoes.append(botao("Corrigir com IA", "link", async () => {
+        const obs = await pedirTexto(`Corrigir em ${p.pasta} o que a review apontou (specs/${f.id}/review.md). Observação para a IA (opcional):`, "", true);
+        if (obs === null) return;
+        const modo = f.modoBuild === "comandos" ? "editar arquivos e rodar comandos" : "editar arquivos";
+        if (!(await confirmar(`A IA vai ${modo} em ${p.pasta} para corrigir o review, e depois a review e o Sync rodam de novo. Cada execução tem Desfazer no histórico.\n\nCorrigir?`))) return;
+        try {
+          await invoke("orq_corrigir", { id: f.id, pasta: p.pasta, observacao: obs });
+        } catch (err) {
+          toast(err, true);
+        }
+        renderOrq();
+      }, "Uma IA corrige o que está no review.md; depois a review e o Sync rodam de novo"));
+    }
     tr.append(nome, el("td", null, ""), el("td"), el("td"), fat, el("td"), ent, acoes);
     tr.children[1].append(seloTarefa(p.tarefas.contratos));
     tr.children[2].append(seloTarefa(p.tarefas.specs));
     tr.children[3].append(seloTarefa(p.tarefas.planos));
     tr.children[5].append(seloTarefa(p.tarefas.review));
+    if (p.tarefas.correcao) {
+      const c = p.tarefas.correcao;
+      const s = el("div", `hint orq-t-${c.status}`, c.status === "ok" ? "corrigido" : c.status === "rodando" ? "corrigindo…" : c.status === "erro" ? "correção com erro" : "correção na fila");
+      if (c.erro) s.title = c.erro;
+      tr.children[5].append(s);
+    }
     tab.append(tr);
     if (f.estado === "concluida") {
       const linha = el("tr", "orq-entrega");
@@ -399,9 +421,8 @@ async function abaAlteracoesOrq(box, f) {
 function abaEventosOrq(box, f) {
   const itens = [];
   for (const p of f.projetos) {
-    for (const [fase] of FASES_ORQ) {
-      const t = p.tarefas[fase];
-      if (t?.runId) itens.push({ p, rotulo: fase, t });
+    for (const [fase, t] of Object.entries(p.tarefas)) {
+      if (t?.runId) itens.push({ p, rotulo: fase === "correcao" ? "correção do review" : fase, t });
     }
     for (const x of p.fatias) if (x.tarefa.runId) itens.push({ p, rotulo: `build ${x.id}: ${x.titulo}`, t: x.tarefa });
   }

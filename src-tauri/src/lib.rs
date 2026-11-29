@@ -913,6 +913,11 @@ async fn orq_refazer(id: String, pasta: String, observacao: String) -> Result<()
 }
 
 #[tauri::command]
+async fn orq_corrigir(id: String, pasta: String, observacao: String) -> Result<(), String> {
+    blocking(move || painel::orquestrador::corrigir(&id, &pasta, &observacao)).await
+}
+
+#[tauri::command]
 async fn orq_pausar(id: String) -> Result<(), String> {
     blocking(move || painel::orquestrador::pausar(&id)).await
 }
@@ -1731,6 +1736,7 @@ pub fn run() {
             orq_criar,
             orq_aprovar,
             orq_refazer,
+            orq_corrigir,
             orq_pausar,
             orq_retomar,
             orq_cancelar,
