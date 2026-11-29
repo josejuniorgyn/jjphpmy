@@ -369,8 +369,8 @@ function renderInstalled() {
     open.addEventListener("click", () => window.__TAURI__.opener.revealItemInDir(p.path).catch((e) => toast(e, true)));
     const remove = el("button", "link danger", "Remover");
     remove.type = "button";
-    remove.addEventListener("click", () => {
-      if (confirm(`Remover ${name} ${p.version}?\nA pasta ${p.path} será apagada.`)) {
+    remove.addEventListener("click", async () => {
+      if (await confirmar(`Remover ${name} ${p.version}?\nA pasta ${p.path} será apagada.`)) {
         changeInstalled("remove_installed", p);
       }
     });
@@ -683,7 +683,7 @@ async function importLaragon(button) {
   const mysql = $("#imp-mysql").checked;
   if (!www && !mysql) return toast("Marque o que deseja importar.", true);
   const what = [www && "os sites", mysql && "os bancos de dados"].filter(Boolean).join(" e ");
-  if (!confirm(`Importar ${what} do ${s.name} (${s.root})?\nIsso pode demorar alguns minutos.`)) return;
+  if (!(await confirmar(`Importar ${what} do ${s.name} (${s.root})?\nIsso pode demorar alguns minutos.`))) return;
   const log = $("#import-log");
   log.textContent = "";
   log.hidden = false;
@@ -715,7 +715,7 @@ async function renderBackupList() {
 
 async function restoreBackup(button) {
   const name = $("#restore-file").value;
-  if (!name || !confirm(`Restaurar ${name}?\nOs bancos do backup substituem os atuais com o mesmo nome.`)) return;
+  if (!name || !(await confirmar(`Restaurar ${name}?\nOs bancos do backup substituem os atuais com o mesmo nome.`))) return;
   button.disabled = true;
   try {
     toast(await invoke("backup_restore", { name }));
@@ -938,7 +938,7 @@ async function savePhpExtensions(list) {
 
 /** Regrava etc\ do zero, inclusive arquivos editados à mão. */
 async function regenerateConfigs() {
-  if (!confirm("Recriar os arquivos de configuração?\nAlterações feitas à mão em etc\\ serão perdidas.")) return;
+  if (!(await confirmar("Recriar os arquivos de configuração?\nAlterações feitas à mão em etc\\ serão perdidas."))) return;
   try {
     const report = await invoke("regenerate_configs");
     toast(report.written.length ? `Arquivos recriados:\n${report.written.join("\n")}` : "Nenhum pacote instalado para configurar.");

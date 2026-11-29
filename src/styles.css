@@ -501,3 +501,10 @@ p.error, li.error { color: var(--error); }
 .ia-lado col.ia-col-n { width: 48px; }
 .orq-campo input[type="text"], .orq-campo select { max-width: 520px; }
 .orq-campo input[type="number"] { width: 140px; }
+
+/* Caixa de texto no lugar do prompt() (que não aparece na webview do app). */
+dialog.pedir-texto { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; min-width: min(480px, 90vw); }
+dialog.pedir-texto::backdrop { background: rgba(0, 0, 0, .45); }
+dialog.pedir-texto p { margin: 0 0 8px; white-space: pre-wrap; }
+dialog.pedir-texto input, dialog.pedir-texto textarea { width: 100%; font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+dialog.pedir-texto .inline-actions { margin-top: 10px; justify-content: flex-end; }

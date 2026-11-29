@@ -277,11 +277,21 @@ pub fn parse_claude(dir: &Path, linha: &str) -> Linha {
             }
         }
         "result" => {
-            r.custo_usd = d.get("total_cost_usd").and_then(|v| v.as_f64());
-            let u = d.get("usage");
-            let n = |k: &str| u.and_then(|u| u.get(k)).and_then(|v| v.as_u64()).unwrap_or(0);
-            let total = n("input_tokens") + n("output_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens");
-            r.tokens = (total > 0).then_some(total);
+            // Ao continuar uma conversa (--resume), total_cost_usd e usage são o
+            // acumulado da sessão. O custo desta execução vem em
+            // model_usage_since_last_result (conferido no Claude Code 2.1.332).
+            if let Some(m) = d.get("model_usage_since_last_result").and_then(|v| v.as_object()).filter(|m| !m.is_empty()) {
+                let soma = |k: &str| m.values().filter_map(|x| x.get(k)).filter_map(|v| v.as_f64()).sum::<f64>();
+                r.custo_usd = Some(soma("costUSD"));
+                let total = soma("inputTokens") + soma("outputTokens") + soma("cacheReadInputTokens") + soma("cacheCreationInputTokens");
+                r.tokens = (total > 0.0).then_some(total as u64);
+            } else {
+                r.custo_usd = d.get("total_cost_usd").and_then(|v| v.as_f64());
+                let u = d.get("usage");
+                let n = |k: &str| u.and_then(|u| u.get(k)).and_then(|v| v.as_u64()).unwrap_or(0);
+                let total = n("input_tokens") + n("output_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens");
+                r.tokens = (total > 0).then_some(total);
+            }
             if d.get("is_error").and_then(|v| v.as_bool()).unwrap_or(false) {
                 r.falhou = true;
                 let msg = d.get("result").and_then(|v| v.as_str()).unwrap_or("A CLI informou um erro.");
@@ -1239,6 +1249,13 @@ mod tests {
         assert!(r.custo_usd.unwrap() > 0.0);
         assert!(r.tokens.unwrap() > 0);
         assert!(!r.falhou);
+        // Conversa continuada: vale o custo desde o último resultado, não o acumulado.
+        let cont = parse_claude(
+            Path::new("C:\\x"),
+            r#"{"type":"result","is_error":false,"total_cost_usd":0.49,"usage":{"input_tokens":9},"model_usage_since_last_result":{"m":{"inputTokens":6,"outputTokens":1031,"cacheReadInputTokens":136591,"cacheCreationInputTokens":4308,"costUSD":0.0824262}}}"#,
+        );
+        assert_eq!(cont.custo_usd, Some(0.0824262));
+        assert_eq!(cont.tokens, Some(6 + 1031 + 136591 + 4308));
         let erro = parse_claude(Path::new("C:\\x"), r#"{"type":"result","is_error":true,"result":"Sem créditos"}"#);
         assert!(erro.falhou);
         assert_eq!(erro.eventos, vec![Evento::Erro { texto: "Sem créditos".into() }]);

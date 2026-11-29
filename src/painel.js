@@ -22,6 +22,47 @@ const STACK_NOMES = {
 
 /** Tradução de um pedaço de texto que vai montado com valores (o dicionário do
  *  main.js ou do web-inicio.js só traduz frases inteiras do DOM). */
+/**
+ * Confirmação. No app usa o diálogo nativo do Tauri: o confirm() da webview
+ * não aparece e responde "sim" sozinho (visto no teste do orquestrador em
+ * 2026-11-28). Na página web (navegador), o confirm() normal.
+ */
+async function confirmar(mensagem) {
+  const ask = window.__TAURI__?.dialog?.ask;
+  if (ask) return ask(mensagem, { title: "JJPHPMY", kind: "warning", okLabel: "Sim", cancelLabel: "Cancelar" });
+  return window.confirm(mensagem);
+}
+
+/** Pede um texto numa caixa da própria página (o prompt() também não aparece no app). */
+function pedirTexto(mensagem, inicial = "", multilinha = false) {
+  return new Promise((resolver) => {
+    const d = el("dialog", "pedir-texto");
+    const form = el("form");
+    form.method = "dialog";
+    const campo = el(multilinha ? "textarea" : "input");
+    if (!multilinha) campo.type = "text";
+    else campo.rows = 4;
+    campo.value = inicial;
+    campo.setAttribute("aria-label", mensagem);
+    const ok = botao("OK", "primary", () => {});
+    ok.type = "submit";
+    ok.value = "ok";
+    const cancelar = botao("Cancelar", "secondary", () => d.close("cancelar"));
+    const acoes = el("div", "inline-actions");
+    acoes.append(ok, cancelar);
+    form.append(el("p", null, mensagem), campo, acoes);
+    d.append(form);
+    d.addEventListener("close", () => {
+      resolver(d.returnValue === "ok" ? campo.value : null);
+      d.remove();
+    });
+    document.body.append(d);
+    d.showModal();
+    campo.focus();
+    campo.select?.();
+  });
+}
+
 function t(texto) {
   try {
     return (typeof dict !== "undefined" && dict[texto]) || texto;
@@ -1155,8 +1196,8 @@ function abaSemelhantes(box, comparar) {
     if (fam.comuns?.length) fbox.append(el("p", "hint", `Arquivos em comum: ${fam.comuns.slice(0, 5).join(", ")}`));
     const acoes = el("div", "inline-actions");
     if (!window.PAINEL_WEB) acoes.append(
-      botao("Renomear família", "secondary", () => {
-        const nome = prompt("Novo nome da família:", fam.nome)?.trim();
+      botao("Renomear família", "secondary", async () => {
+        const nome = (await pedirTexto("Novo nome da família:", fam.nome))?.trim();
         if (!nome) return;
         salvarFamilias((f) => {
           if (fam.manual) f.familias.find((x) => x.id === fam.id).nome = nome;
@@ -1176,8 +1217,8 @@ function abaSemelhantes(box, comparar) {
     );
     if (fam.manual && !window.PAINEL_WEB) {
       acoes.append(
-        botao("Excluir família", "link danger", () => {
-          if (confirm(`Excluir a família "${fam.nome}"? Os projetos continuam; só o agrupamento sai.`)) {
+        botao("Excluir família", "link danger", async () => {
+          if (await confirmar(`Excluir a família "${fam.nome}"? Os projetos continuam; só o agrupamento sai.`)) {
             salvarFamilias((f) => (f.familias = f.familias.filter((x) => x.id !== fam.id)));
           }
         }),
@@ -1188,8 +1229,8 @@ function abaSemelhantes(box, comparar) {
     fbox.append(el("p", "hint", "Este projeto não está em nenhuma família."));
     const acoes = el("div", "inline-actions");
     if (!window.PAINEL_WEB) acoes.append(
-      botao("Criar família com este projeto", "secondary", () => {
-        const nome = prompt("Nome da nova família:")?.trim();
+      botao("Criar família com este projeto", "secondary", async () => {
+        const nome = (await pedirTexto("Nome da nova família:"))?.trim();
         if (!nome) return;
         salvarFamilias((f) => {
           f.familias.push({ id: `m-${Date.now()}`, nome, projetos: [p.pasta] });
@@ -1230,8 +1271,8 @@ function abaSemelhantes(box, comparar) {
     const acoes = el("span", "pp-semelhante-acoes");
     acoes.append(botao("Comparar", "secondary", () => trocarAba("semelhantes", s.pasta)));
     if (!window.PAINEL_WEB) acoes.append(
-      botao("Não são semelhantes", "link", () => {
-        if (confirm(`Marcar "${p.pasta}" e "${s.pasta}" como não semelhantes?`)) {
+      botao("Não são semelhantes", "link", async () => {
+        if (await confirmar(`Marcar "${p.pasta}" e "${s.pasta}" como não semelhantes?`)) {
           salvarFamilias((f) => f.ignorados.push([p.pasta, s.pasta]));
         }
       }),

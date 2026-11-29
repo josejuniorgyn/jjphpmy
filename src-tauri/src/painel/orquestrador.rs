@@ -856,7 +856,9 @@ fn sync(ctx: &Contexto, id: &str) -> Result<(), String> {
             None => pend.push(Pendencia { pasta: p.pasta.clone(), texto: "review sem o RESUMO".into() }),
             _ => {}
         }
-        let n = dir_projeto(&ctx.www, &p.pasta).and_then(|d| alteracoes(ctx, &d, &f, p)).map(|v| v.len()).unwrap_or(0);
+        // Sem os documentos da própria feature (specs/{id}/).
+        let docs = format!("specs/{id}/");
+        let n = dir_projeto(&ctx.www, &p.pasta).and_then(|d| alteracoes(ctx, &d, &f, p)).map(|v| v.iter().filter(|m| !m.caminho.starts_with(&docs)).count()).unwrap_or(0);
         let r = rev.map(|(a, m, b)| format!("{a}/{m}/{b}")).unwrap_or_else(|| "-".into());
         resumo.push_str(&format!("| {} | {}/{} | {} | {} arquivo(s) |\n", p.pasta, feitas, p.fatias.len(), r, n));
     }

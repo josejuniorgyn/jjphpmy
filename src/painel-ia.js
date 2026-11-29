@@ -243,7 +243,7 @@ function listaArquivosIa(box, arquivos, pasta, opcoes) {
     barra.append(
       botao("Desfazer tudo", "link danger", async () => {
         const lista = arquivos.map((a) => `${a.status} ${a.caminho}`).join("\n");
-        if (!confirm(`Desfazer as alterações da IA nestes arquivos?\n\n${lista}\n\nArquivos criados pela IA serão apagados. Arquivos que mudaram depois desta execução não são tocados.`)) return;
+        if (!(await confirmar(`Desfazer as alterações da IA nestes arquivos?\n\n${lista}\n\nArquivos criados pela IA serão apagados. Arquivos que mudaram depois desta execução não são tocados.`))) return;
         await opcoes.desfazer(null);
       }),
     );
@@ -266,7 +266,7 @@ function listaArquivosIa(box, arquivos, pasta, opcoes) {
     if (opcoes.desfazer) {
       li.append(
         botao("Desfazer", "link danger", async () => {
-          if (!confirm(`Desfazer a alteração da IA em ${a.caminho}?${a.status === "A" ? "\nO arquivo foi criado pela IA e será apagado." : ""}`)) return;
+          if (!(await confirmar(`Desfazer a alteração da IA em ${a.caminho}?${a.status === "A" ? "\nO arquivo foi criado pela IA e será apagado." : ""}`))) return;
           await opcoes.desfazer([a.caminho]);
         }),
       );
@@ -388,14 +388,14 @@ async function abaIa(box, extra) {
     };
     const salvarModelo = botao("Salvar como modelo", "link", async () => {
       if (!area.value.trim()) return toast("Escreva a orientação primeiro.", true);
-      const nome = prompt("Nome do modelo:", area.value.trim().split("\n")[0].slice(0, 60));
+      const nome = await pedirTexto("Nome do modelo:", area.value.trim().split("\n")[0].slice(0, 60));
       if (!nome?.trim()) return;
       const lista = IAR.modelos.filter((m) => m.nome !== nome.trim()).concat({ nome: nome.trim(), texto: area.value });
       if (await salvarModelos(lista)) toast("Modelo salvo.");
     });
     const excluirModelo = botao("Excluir modelo", "link danger", async () => {
       const i = Number(selModelo.value);
-      if (selModelo.value === "" || !confirm(`Excluir o modelo "${IAR.modelos[i].nome}"?`)) return;
+      if (selModelo.value === "" || !(await confirmar(`Excluir o modelo "${IAR.modelos[i].nome}"?`))) return;
       await salvarModelos(IAR.modelos.filter((_, j) => j !== i));
     });
 
@@ -460,7 +460,7 @@ async function abaIa(box, extra) {
       } catch (err) {
         return toast(err, true);
       }
-      if (conf && !confirm(`${conf}\n\nEnviar a orientação?`)) return;
+      if (conf && !(await confirmar(`${conf}\n\nEnviar a orientação?`))) return;
       if (enviar.disabled) return;
       rodando(true);
       try {

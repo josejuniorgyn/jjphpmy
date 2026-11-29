@@ -135,7 +135,7 @@ function formNovaFeature(box) {
       "As IAs leem os projetos e gravam os documentos em specs/{feature}/ de cada um.",
     ];
     if (nova.modoBuild === "comandos") avisos.push("No Build, a IA vai poder editar arquivos e rodar comandos (testes, artisan, npm).");
-    if (!confirm(`${avisos.join("\n")}\n\nCriar a feature?`)) return;
+    if (!(await confirmar(`${avisos.join("\n")}\n\nCriar a feature?`))) return;
     criar.disabled = true;
     try {
       const f = await invoke("orq_criar", { nova });
@@ -214,9 +214,9 @@ function detalheFeature(f) {
   if (f.aviso) box.append(el("div", "pp-aviso", f.aviso));
 
   const acoes = el("div", "inline-actions");
-  const agir = (rotulo, cmd, cls = "secondary", confirmar = null) =>
+  const agir = (rotulo, cmd, cls = "secondary", aviso = null) =>
     botao(rotulo, cls, async (e) => {
-      if (confirmar && !confirm(confirmar)) return;
+      if (aviso && !(await confirmar(aviso))) return;
       e.currentTarget.disabled = true;
       try {
         await invoke(cmd, { id: f.id });
@@ -299,7 +299,7 @@ function abaGeralOrq(box, f) {
     }));
     if (podeRefazer && (f.fase === "build" ? p.fatias.some((x) => x.tarefa.status === "erro") : p.tarefas[f.fase])) {
       acoes.append(botao("Refazer", "link", async () => {
-        const obs = prompt(`Refazer ${f.fase} em ${p.pasta}. Observação para a IA (opcional):`, "");
+        const obs = await pedirTexto(`Refazer ${f.fase} em ${p.pasta}. Observação para a IA (opcional):`, "", true);
         if (obs === null) return;
         try {
           await invoke("orq_refazer", { id: f.id, pasta: p.pasta, observacao: obs });
@@ -342,7 +342,7 @@ function formEntrega(f, p) {
     if (!msg.value) msg.value = m;
   }).catch(() => {});
   const fazer = async (comando, args, rotulo) => {
-    if (!confirm(`${rotulo} em ${p.pasta}?`)) return;
+    if (!(await confirmar(`${rotulo} em ${p.pasta}?`))) return;
     try {
       toast(await invoke(comando, args));
     } catch (err) {
