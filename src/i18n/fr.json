@@ -468,6 +468,9 @@
   "sim (dá para desfazer)": "oui (annulable)",
   "Status": "Statut",
   "Spec": "Spec",
+  "Abrir no JJPHPMY": "Ouvrir dans JJPHPMY",
+  "Abrir a aba IA no JJPHPMY": "Ouvrir l’onglet IA dans JJPHPMY",
+  "Abre este projeto no aplicativo JJPHPMY": "Ouvre ce projet dans l’application JJPHPMY",
   "Aba IA: orientação, diff lado a lado e Desfazer": "Onglet IA : instructions, diff côte à côte et Annuler",
   "Monitor de IA e features em vários projetos": "Moniteur d’IA et features sur plusieurs projets",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "Contrats, specs, plans, build et review, avec commit et push approuvés par vous"

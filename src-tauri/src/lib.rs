@@ -861,6 +861,31 @@ async fn painel_ia_diff(app: AppHandle, pasta: String, run_id: String, caminho: 
     .await
 }
 
+/* ---------- Deep link jjphpmy:// ---------- */
+
+/// Link aceito (`painel::link::parse`) e pasta existente em www: mostra a janela
+/// no Painel e pede à tela para abrir o projeto. Nunca envia nem roda nada.
+fn abrir_link(app: &AppHandle, url: &str) {
+    let Some(destino) = painel::link::parse(url) else {
+        eprintln!("[jjphpmy] link ignorado: {url}");
+        return;
+    };
+    let (_, www) = painel_ctx(app);
+    if painel::resolver(&www, &destino.pasta, "").is_err() {
+        toast(app, &[format!("Projeto não encontrado: {}", destino.pasta)]);
+        return;
+    }
+    *painel::link::pendente().lock().unwrap_or_else(|e| e.into_inner()) = Some(destino);
+    tray::show_window(app, Some("painel"));
+    let _ = app.emit("abrir-projeto", ());
+}
+
+/// Link que a tela ainda não abriu (busca ao carregar e quando chega o evento).
+#[tauri::command]
+fn deep_link_pendente() -> Option<painel::link::Destino> {
+    painel::link::pendente().lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
 /* ---------- Orquestrador de IA (docs/orquestrador.md) ---------- */
 
 /// Dá ao orquestrador o que ele precisa para rodar a CLI (lido a cada uso:
@@ -1595,7 +1620,9 @@ pub fn run() {
 
     tauri::Builder::default()
         // Deve ser o primeiro plugin: uma segunda execução só reabre a janela.
+        // single-instance antes do deep-link: um link com o app aberto vai para a janela existente.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_window(app, None)))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -1606,6 +1633,24 @@ pub fn run() {
                 let _ = std::fs::create_dir_all(base_path(&[dir]));
             }
             tray::create(app.handle())?;
+            // Deep link jjphpmy:// (página web → app): só navega até o projeto.
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                // No modo desenvolvimento registra o esquema (o instalador registra na versão instalada).
+                #[cfg(all(debug_assertions, windows))]
+                let _ = app.deep_link().register_all();
+                let h = app.handle().clone();
+                app.deep_link().on_open_url(move |e| {
+                    for url in e.urls() {
+                        abrir_link(&h, url.as_str());
+                    }
+                });
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    for url in urls {
+                        abrir_link(app.handle(), url.as_str());
+                    }
+                }
+            }
             // Orquestrador de IA: contexto para rodar as CLIs e features interrompidas ficam pausadas.
             orq_configurar(app.handle());
             painel::orquestrador::recuperar(&Layout::system());
@@ -1740,6 +1785,7 @@ pub fn run() {
             painel_alteracoes,
             painel_alteracao_diff,
             orq_lista,
+            deep_link_pendente,
             orq_criar,
             orq_aprovar,
             orq_custo_max,

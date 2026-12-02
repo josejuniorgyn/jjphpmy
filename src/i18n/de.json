@@ -468,6 +468,9 @@
   "sim (dá para desfazer)": "ja (rückgängig möglich)",
   "Status": "Status",
   "Spec": "Spec",
+  "Abrir no JJPHPMY": "In JJPHPMY öffnen",
+  "Abrir a aba IA no JJPHPMY": "KI-Tab in JJPHPMY öffnen",
+  "Abre este projeto no aplicativo JJPHPMY": "Öffnet dieses Projekt in der JJPHPMY-App",
   "Aba IA: orientação, diff lado a lado e Desfazer": "KI-Tab: Anweisungen, Diff nebeneinander und Rückgängig",
   "Monitor de IA e features em vários projetos": "KI-Monitor und Features über mehrere Projekte",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "Verträge, Specs, Pläne, Build und Review, mit Commit und Push von Ihnen genehmigt"

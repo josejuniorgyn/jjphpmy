@@ -468,6 +468,9 @@
   "sim (dá para desfazer)": "はい（元に戻せます）",
   "Status": "状態",
   "Spec": "Spec",
+  "Abrir no JJPHPMY": "JJPHPMY で開く",
+  "Abrir a aba IA no JJPHPMY": "JJPHPMY で AI タブを開く",
+  "Abre este projeto no aplicativo JJPHPMY": "このプロジェクトを JJPHPMY アプリで開きます",
   "Aba IA: orientação, diff lado a lado e Desfazer": "AI タブ：指示、左右比較の diff と元に戻す",
   "Monitor de IA e features em vários projetos": "AI モニターと複数プロジェクトの機能",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "契約・specs・計画・build・review、コミットとプッシュはあなたが承認"

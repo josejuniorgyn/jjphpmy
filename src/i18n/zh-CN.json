@@ -468,6 +468,9 @@
   "sim (dá para desfazer)": "是（可撤销）",
   "Status": "状态",
   "Spec": "Spec",
+  "Abrir no JJPHPMY": "在 JJPHPMY 中打开",
+  "Abrir a aba IA no JJPHPMY": "在 JJPHPMY 中打开 AI 选项卡",
+  "Abre este projeto no aplicativo JJPHPMY": "在 JJPHPMY 应用中打开此项目",
   "Aba IA: orientação, diff lado a lado e Desfazer": "AI 选项卡：指示、并排 diff 和撤销",
   "Monitor de IA e features em vários projetos": "AI 监视器和跨项目功能",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "契约、specs、计划、build 和 review，提交和推送由你批准"

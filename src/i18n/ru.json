@@ -468,6 +468,9 @@
   "sim (dá para desfazer)": "да (можно отменить)",
   "Status": "Статус",
   "Spec": "Spec",
+  "Abrir no JJPHPMY": "Открыть в JJPHPMY",
+  "Abrir a aba IA no JJPHPMY": "Открыть вкладку ИИ в JJPHPMY",
+  "Abre este projeto no aplicativo JJPHPMY": "Открывает этот проект в приложении JJPHPMY",
   "Aba IA: orientação, diff lado a lado e Desfazer": "Вкладка ИИ: указания, diff рядом и отмена",
   "Monitor de IA e features em vários projetos": "Монитор ИИ и функции в нескольких проектах",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "Контракты, specs, планы, build и review, коммит и пуш утверждаете вы"

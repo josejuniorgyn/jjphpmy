@@ -468,6 +468,9 @@
   "sim (dá para desfazer)": "sí (se puede deshacer)",
   "Status": "Estado",
   "Spec": "Spec",
+  "Abrir no JJPHPMY": "Abrir en JJPHPMY",
+  "Abrir a aba IA no JJPHPMY": "Abrir la pestaña IA en JJPHPMY",
+  "Abre este projeto no aplicativo JJPHPMY": "Abre este proyecto en la aplicación JJPHPMY",
   "Aba IA: orientação, diff lado a lado e Desfazer": "Pestaña IA: instrucciones, diff lado a lado y Deshacer",
   "Monitor de IA e features em vários projetos": "Monitor de IA y features en varios proyectos",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "Contratos, specs, planes, build y review, con commit y push aprobados por ti"

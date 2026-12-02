@@ -468,6 +468,9 @@
   "sim (dá para desfazer)": "yes (can be undone)",
   "Status": "Status",
   "Spec": "Spec",
+  "Abrir no JJPHPMY": "Open in JJPHPMY",
+  "Abrir a aba IA no JJPHPMY": "Open the AI tab in JJPHPMY",
+  "Abre este projeto no aplicativo JJPHPMY": "Opens this project in the JJPHPMY app",
   "Aba IA: orientação, diff lado a lado e Desfazer": "AI tab: instructions, side-by-side diff and Undo",
   "Monitor de IA e features em vários projetos": "AI Monitor and features across projects",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "Contracts, specs, plans, build and review, with commit and push approved by you"

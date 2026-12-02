@@ -337,7 +337,9 @@ async function abaIa(box, extra) {
   } else {
     const selCli = el("select");
     selCli.setAttribute("aria-label", "CLI de IA");
-    for (const c of clis) selCli.append(new Option(c.versao ? `${c.nome} (${c.versao})` : c.nome, c.id));
+    // Só o número da versão: o --version de algumas CLIs repete o nome ("2.1.330 (Claude Code)").
+    const numero = (v) => /\d+\.\d+(\.\d+)?/.exec(v ?? "")?.[0];
+    for (const c of clis) selCli.append(new Option(numero(c.versao) ? `${c.nome} ${numero(c.versao)}` : c.nome, c.id));
     selCli.value = clis.some((c) => c.id === lerPref("painel.iaCli", "")) ? lerPref("painel.iaCli", "") : clis[0].id;
     const selModo = el("select");
     selModo.setAttribute("aria-label", "Modo");

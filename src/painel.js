@@ -341,8 +341,17 @@ function acoesRapidas(p) {
   box.append(botao("VS Code", "link", () => abrirVsCode(p.pasta), "Abrir o projeto no VS Code"));
   // Na página web não dá para abrir o Explorer.
   if (!window.PAINEL_WEB) box.append(botao("Pasta", "link", () => abrirPasta(p.pasta), "Abrir a pasta no Explorer"), botaoIa(p.pasta));
+  if (window.PAINEL_WEB) box.append(botaoNoApp(p.pasta));
   box.append(botao("Não é projeto", "link", () => marcarProjeto(p.pasta, false), "Esconder esta pasta do painel (dá para desfazer)"));
   return box;
+}
+
+/** Página web: abre o projeto no app pelo link jjphpmy:// (só navega). */
+function botaoNoApp(pasta, aba = "", classe = "link") {
+  const rotulo = aba === "ia" ? "Abrir a aba IA no JJPHPMY" : "Abrir no JJPHPMY";
+  return botao(rotulo, classe, () => {
+    window.location.href = `jjphpmy://projeto/${encodeURIComponent(pasta)}${aba ? `/${aba}` : ""}`;
+  }, "Abre este projeto no aplicativo JJPHPMY");
 }
 
 function cartao(p) {
@@ -577,6 +586,7 @@ async function renderProjeto() {
   const nativas = el("div", "inline-actions");
   nativas.append(botao("Abrir no VS Code", "secondary", () => abrirVsCode(p.pasta)));
   if (!window.PAINEL_WEB) nativas.append(botao("Abrir pasta", "secondary", () => abrirPasta(p.pasta)), botaoIa(p.pasta, "secondary"));
+  else nativas.append(botaoNoApp(p.pasta, "", "secondary"), botaoNoApp(p.pasta, "ia", "secondary"));
   topo.append(nativas);
   topo.append(
     botao("Atualizar este projeto", "secondary", async (e) => {
@@ -1619,6 +1629,23 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   $("#pg-busca")?.focus();
 });
+
+// Deep link (só no app): abre o projeto pedido pela página web.
+async function abrirLinkPendente() {
+  if (window.PAINEL_WEB) return;
+  let d = null;
+  try {
+    d = await invoke("deep_link_pendente");
+  } catch {}
+  if (!d) return;
+  if (typeof fecharMonitor === "function") fecharMonitor();
+  document.querySelector('.tab[data-tab="painel"]')?.click();
+  abrirProjeto(d.pasta, d.aba);
+}
+if (!window.PAINEL_WEB) {
+  listen("abrir-projeto", abrirLinkPendente);
+  abrirLinkPendente();
+}
 
 listen("painel-progresso", (e) => {
   const { feitos, total } = e.payload;
