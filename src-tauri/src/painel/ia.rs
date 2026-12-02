@@ -455,7 +455,7 @@ pub fn script_cmd(env: &[(String, String)], exe: Option<&Path>, args: &[String],
 /// só o terminal). Windows Terminal se existir; senão, uma janela do cmd.
 pub fn abrir_terminal(cfg: &Config, layout: &Layout, pasta: &str, cli_id: &str, continuar: bool) -> Result<String, String> {
     let dir = super::resolver(Path::new(&cfg.settings.document_root), pasta, "")?;
-    let dir = PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\"));
+    let dir = super::caminho_normal(&dir);
     let (exe, (args, nova), nome): (Option<PathBuf>, (Vec<String>, Option<Vec<String>>), String) = if cli_id == "terminal" {
         (None, (vec![], None), "Terminal".into())
     } else {

@@ -95,6 +95,20 @@ pub fn resolver(www: &Path, pasta: &str, rel: &str) -> Result<PathBuf, String> {
 /// Caminho relativo vindo da interface para usar com o git (o arquivo pode já
 /// não existir, então não dá para usar o `resolver`): só barras normais, sem
 /// unidade, sem `..` e sem começar com `-` (seria lido como opção).
+/// Caminho para programas externos (VS Code, Explorer, terminal): sem o
+/// prefixo `\\?\` que o `canonicalize` do Windows põe (`\\?\UNC\srv\x` vira
+/// `\\srv\x`). O VS Code abria `\\?\C:\jjphpmy\www\...` como caminho estranho.
+pub fn caminho_normal(p: &Path) -> PathBuf {
+    let s = p.to_string_lossy();
+    if let Some(unc) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{unc}"));
+    }
+    match s.strip_prefix(r"\\?\") {
+        Some(resto) => PathBuf::from(resto),
+        None => p.to_path_buf(),
+    }
+}
+
 pub fn valid_rel(rel: &str) -> Result<String, String> {
     let r = rel.trim().replace('\\', "/");
     let bad = r.is_empty()
@@ -247,6 +261,13 @@ mod tests {
         assert_eq!(nao_projetos(&layout), ["organiza_privado"]);
         assert!(set_projeto(&layout, "../x", false).is_err());
         let _ = fs::remove_dir_all(&layout.base);
+    }
+
+    #[test]
+    fn normal_path_for_external_programs() {
+        assert_eq!(caminho_normal(Path::new(r"\\?\C:\jjphpmy\www\meucliente\backend")), PathBuf::from(r"C:\jjphpmy\www\meucliente\backend"));
+        assert_eq!(caminho_normal(Path::new(r"\\?\UNC\servidor\www\x")), PathBuf::from(r"\\servidor\www\x"));
+        assert_eq!(caminho_normal(Path::new(r"C:\a b")), PathBuf::from(r"C:\a b"));
     }
 
     #[test]

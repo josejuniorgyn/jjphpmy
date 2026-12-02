@@ -234,7 +234,7 @@ pub fn lista(layout: &Layout) -> Vec<Feature> {
 
 fn dir_projeto(www: &Path, pasta: &str) -> Result<PathBuf, String> {
     let d = super::resolver(www, pasta, "")?;
-    Ok(PathBuf::from(d.to_string_lossy().trim_start_matches(r"\\?\")))
+    Ok(super::caminho_normal(&d))
 }
 
 /// Grava `{projeto}/specs/{id}/{nome}` (nome da lista fixa), sem seguir junções.

@@ -744,7 +744,7 @@ fn ia_avisar(app: &AppHandle) -> painel::ia_run::Avisar {
 /// Pasta do projeto validada pelo `resolver` (sem o prefixo \\?\).
 fn ia_pasta(www: &std::path::Path, pasta: &str) -> Result<std::path::PathBuf, String> {
     let dir = painel::resolver(www, pasta, "")?;
-    Ok(std::path::PathBuf::from(dir.to_string_lossy().trim_start_matches(r"\\?\")))
+    Ok(painel::caminho_normal(&dir))
 }
 
 /// Roda a CLI em segundo plano (orientação pelo stdin) e liga o `canal` à saída.

@@ -35,9 +35,10 @@ fn spawn(program: &Path, args: &[std::ffi::OsString]) -> Result<(), String> {
 /// o arquivo no editor de Configurações; sem arquivo, avisa.
 pub fn open_vscode(cfg: &Config, pasta: &str, caminho: Option<&str>, linha: Option<u32>) -> Result<String, String> {
     let www = PathBuf::from(&cfg.settings.document_root);
-    let dir = super::resolver(&www, pasta, "")?;
+    // Sem o \\?\ do canonicalize: o VS Code o trataria como parte do caminho.
+    let dir = super::caminho_normal(&super::resolver(&www, pasta, "")?);
     let file = match caminho.filter(|c| !c.trim().is_empty()) {
-        Some(c) => Some(super::resolver(&www, pasta, c)?),
+        Some(c) => Some(super::caminho_normal(&super::resolver(&www, pasta, c)?)),
         None => None,
     };
     if let Some(code) = find_code_exe() {
@@ -61,6 +62,6 @@ pub fn open_vscode(cfg: &Config, pasta: &str, caminho: Option<&str>, linha: Opti
 }
 
 pub fn open_folder(cfg: &Config, pasta: &str) -> Result<(), String> {
-    let dir = super::resolver(Path::new(&cfg.settings.document_root), pasta, "")?;
+    let dir = super::caminho_normal(&super::resolver(Path::new(&cfg.settings.document_root), pasta, "")?);
     spawn(Path::new("explorer.exe"), &[dir.into()])
 }
