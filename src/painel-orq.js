@@ -214,6 +214,9 @@ function detalheFeature(f) {
   cab.append(el("div", "hint", info.join(" · ")));
   box.append(cab, barraFases(f));
   if (f.aviso) box.append(el("div", "pp-aviso", f.aviso));
+  if (f.estado === "aguardando" && f.fase === "planos") {
+    box.append(el("p", "hint", `Você pode editar o specs/${f.id}/plano.md de cada projeto antes de aprovar: as fatias ("- S1: título") são lidas de novo na aprovação.`));
+  }
 
   const acoes = el("div", "inline-actions");
   const agir = (rotulo, cmd, cls = "secondary", aviso = null, extra = {}) =>

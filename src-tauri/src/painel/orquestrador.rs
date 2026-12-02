@@ -159,7 +159,16 @@ pub fn configurar(f: Fabrica) {
 
 fn contexto(cli: &str) -> Result<Contexto, String> {
     let f = trava(fabrica()).clone().ok_or("Orquestrador não configurado.")?;
-    f(cli)
+    let ctx = f(cli)?;
+    *trava(ultimo()) = Some((Layout { base: ctx.layout.base.clone() }, ctx.www.clone()));
+    Ok(ctx)
+}
+
+/// Layout e www do último contexto montado: o fim de uma execução ainda
+/// consegue registrar o erro se a CLI ou o git sumirem no meio.
+fn ultimo() -> &'static Mutex<Option<(Layout, PathBuf)>> {
+    static U: OnceLock<Mutex<Option<(Layout, PathBuf)>>> = OnceLock::new();
+    U.get_or_init(Default::default)
 }
 
 fn trava<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -869,13 +878,34 @@ fn iniciar_tarefa(ctx: &Contexto, f: &mut Feature, prox: &Proxima) -> Result<boo
             }
             true
         }),
-    )?;
+    )
+    .map_err(|e| {
+        // A IA já começou: sem o canal ninguém concluiria a tarefa, então para a execução.
+        let _ = ia_run::parar(&run_id);
+        format!("não foi possível acompanhar a execução: {e}")
+    })?;
     Ok(true)
 }
 
 /// Fim de uma execução: grava o documento da fase e segue.
 fn concluir(id: &str, pasta: &str, chave: &str, run_id: &str, status: &str, custo: Option<f64>, textos: Vec<String>) {
-    let Ok(ctx) = contexto(CLI) else { return };
+    let ctx = match contexto(CLI) {
+        Ok(c) => c,
+        Err(e) => {
+            // Sem contexto (CLI ou git não encontrados agora): a tarefa vira erro em vez de ficar "rodando".
+            let Some((layout, _)) = trava(ultimo()).as_ref().map(|(l, w)| (Layout { base: l.base.clone() }, w.clone())) else { return };
+            let _l = lock();
+            if let Ok(mut f) = carregar(&layout, id) {
+                if let Some(t) = f.projetos.iter_mut().find(|p| p.pasta == pasta).and_then(|p| tarefa_mut(p, chave)).filter(|t| t.run_id.as_deref() == Some(run_id)) {
+                    t.status = "erro".into();
+                    t.erro = Some(format!("não foi possível concluir: {e}"));
+                    t.fim = Some(super::now());
+                }
+                let _ = salvar(&layout, &f);
+            }
+            return;
+        }
+    };
     {
         let _l = lock();
         let Ok(mut f) = carregar(&ctx.layout, id) else { return };
@@ -1033,7 +1063,7 @@ fn com_feature<T>(id: &str, mudar: impl FnOnce(&Contexto, &mut Feature) -> Resul
 
 /// Aprova a fase que espera e passa para a próxima.
 pub fn aprovar(id: &str, confirmado: bool) -> Result<(), String> {
-    com_feature(id, |_, f| {
+    com_feature(id, |ctx, f| {
         if f.estado != "aguardando" {
             return Err("Esta feature não está esperando aprovação.".into());
         }
@@ -1043,6 +1073,20 @@ pub fn aprovar(id: &str, confirmado: bool) -> Result<(), String> {
         // Aprovar os planos libera o Build: no modo "comandos", com confirmação (o plano vem da IA).
         if f.fase == "planos" && f.modo_build == "comandos" && !confirmado {
             return Err("Confirme o Build no modo \"editar e rodar comandos\".".into());
+        }
+        // As fatias vêm do plano.md atual: edições do usuário antes de aprovar valem.
+        if f.fase == "planos" {
+            for p in &mut f.projetos {
+                let Some(texto) = ler_doc(&ctx.www, &p.pasta, &f.id, "plano.md") else { continue };
+                let v = parse_fatias(&texto);
+                if v.is_empty() {
+                    return Err(format!("O plano.md de {} não tem fatias no formato \"- S1: título\".", p.pasta));
+                }
+                let atuais: Vec<(String, String)> = p.fatias.iter().map(|x| (x.id.clone(), x.titulo.clone())).collect();
+                if v != atuais {
+                    p.fatias = v.into_iter().map(|(id, titulo)| Fatia { id, titulo, tarefa: Tarefa::pendente() }).collect();
+                }
+            }
         }
         let prox = proxima_fase(&f.fase).ok_or("Não há próxima fase.")?;
         entrar_na_fase(f, prox);
@@ -1496,11 +1540,15 @@ mod tests_real {
         aprovar(&id, false).unwrap();
         let f = esperar(&layout, &id, |f| f.estado == "aguardando" && f.fase == "planos", "planos");
         assert!(f.projetos.iter().all(|p| p.fatias.len() == 2));
+        // O usuário edita o plano.md do BFF antes de aprovar: valem as fatias novas.
+        gravar_doc(&www, "meucliente_bff", &id, "plano.md", "# Plano\n\n- S1: Criar o arquivo\n- S2: Ajustar o arquivo\n- S3: Mais uma\n").unwrap();
         aprovar(&id, false).unwrap();
+        assert_eq!(carregar(&layout, &id).unwrap().projetos[1].fatias.len(), 3);
 
         // Build (2 fatias por projeto), Review e Sync seguem sozinhos.
         let f = esperar(&layout, &id, |f| f.estado == "concluida", "build, review e sync");
         assert!(f.aviso.is_none(), "{:?}", f.aviso);
+        assert!(www.join("meucliente_bff").join("feito-S3.txt").exists());
         for p in ["meucliente_api", "meucliente_bff"] {
             assert!(www.join(p).join("feito-S1.txt").exists() && www.join(p).join("feito-S2.txt").exists());
             assert!(ler_doc(&www, p, &id, "review.md").unwrap().contains("RESUMO"));
