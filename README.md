@@ -29,7 +29,7 @@ instalados com um clique, só o que você escolher.
 - 🧩 **Dependências automáticas:** marcou o phpMyAdmin? PHP, MySQL e Apache são marcados sozinhos.
 - 🌐 **Sites `.test` automáticos:** crie uma pasta em `www` e ela vira `http://nome-da-pasta.test`, inclusive com HTTPS.
 - 📊 **Painel de Projetos:** todos os projetos de `www` num só lugar, com git, gráficos, arquivos e projetos semelhantes, também em `http://localhost`.
-- 🤖 **IA no terminal:** instale Claude Code, Codex, Gemini e outras CLIs de IA pela aba Pacotes e abra qualquer projeto nelas com um clique.
+- 🤖 **IA no seu projeto:** instale Claude Code, Codex, Gemini e outras CLIs de IA pela aba Pacotes, abra qualquer projeto nelas com um clique, mande orientações pela aba IA (com diff e Desfazer) e acompanhe tudo no Monitor de IA, inclusive features em vários projetos ao mesmo tempo.
 - 🛡️ **Não pede administrador** para instalar nem para usar (só o Windows pede permissão uma vez para atualizar o arquivo `hosts`).
 - 🔄 **Atualiza sozinho** pelo GitHub, com assinatura digital.
 - 🌍 **Em português do Brasil** e mais 8 idiomas: English, Español, Français, Deutsch, Italiano, 简体中文, 日本語 e Русский.
@@ -60,6 +60,13 @@ Uma visão geral de todos os projetos da pasta `www`, na aba **Painel de Projeto
 - **Abrir no VS Code** com um clique.
 - **Abrir com IA:** abre o projeto no terminal com a CLI de IA escolhida (Claude Code, Codex, Copilot, Gemini, Kilo, OpenCode, Kimi, Kiro, Cursor CLI, Aider ou uma que você cadastrar), já continuando a última conversa daquela pasta, ou num editor com IA (Antigravity, Cursor, Windsurf). O login em cada IA é feito por você.
 - **Só leitura e seguro:** o git nunca acessa a internet pelo painel, e a página web só responde neste computador (nunca pelo link do Compartilhar).
+
+### 🤖 IA no seu projeto
+As CLIs e o login são seus: o JJPHPMY instala pela aba Pacotes (se você quiser) e conduz o trabalho, mas cada IA usa a conta que você configurou nela. O JJPHPMY nunca guarda chaves.
+
+- **Aba IA em cada projeto:** escolha a IA (Claude Code ou Codex) e o modo (**planejar / somente leitura**, **pode editar arquivos** ou **pode editar e rodar comandos**, este com confirmação), escreva a orientação e acompanhe a resposta ao vivo. No fim aparecem os arquivos alterados, com diff **lado a lado** ou na mesma coluna e **Desfazer** (tudo ou arquivo por arquivo), sem nunca fazer commit. Também tem histórico, modelos de orientação e "continuar a conversa".
+- **Monitor de IA:** as execuções em andamento e recentes de todos os projetos, as alterações ainda não commitadas (mesmo de uma IA aberta no terminal) e os projetos que estão no mesmo branch de feature.
+- **Orquestrador (features em vários projetos):** descreva uma feature, escolha os projetos (por exemplo `meucliente_api` e `meucliente_bff`) e o JJPHPMY conduz uma IA por projeto pelas fases **Contratos → Specs → Planos → Build → Review → Sync**, com barra de fases, tempos e custo. Você aprova contratos, specs e planos; o Build trabalha em fatias pequenas; a Review aponta os problemas e o **Corrigir com IA** resolve. No fim, **commit e push** são propostos para cada projeto e só acontecem com o seu clique. Os documentos ficam em `specs/{feature}/` de cada projeto, e o JJPHPMY cria o branch `feature/{nome}` (só com a pasta limpa).
 
 ### 🚀 Novo projeto com um clique
 Escolha um modelo, digite o nome e pronto: o projeto é criado em `www` e já abre em `http://nome.test`.
