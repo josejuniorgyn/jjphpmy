@@ -128,6 +128,7 @@ function formNovaFeature(box) {
       cli: "claude",
       modoBuild: modo.value,
       custoMax: custo.value ? Number(custo.value) : null,
+      confirmado: false,
     };
     if (!nova.nome || !nova.pedido || !nova.projetos.length) return toast("Preencha o nome, o pedido e escolha os projetos.", true);
     const avisos = [
@@ -136,6 +137,7 @@ function formNovaFeature(box) {
     ];
     if (nova.modoBuild === "comandos") avisos.push("No Build, a IA vai poder editar arquivos e rodar comandos (testes, artisan, npm).");
     if (!(await confirmar(`${avisos.join("\n")}\n\nCriar a feature?`))) return;
+    nova.confirmado = true;
     criar.disabled = true;
     try {
       const f = await invoke("orq_criar", { nova });
@@ -214,12 +216,14 @@ function detalheFeature(f) {
   if (f.aviso) box.append(el("div", "pp-aviso", f.aviso));
 
   const acoes = el("div", "inline-actions");
-  const agir = (rotulo, cmd, cls = "secondary", aviso = null) =>
+  const agir = (rotulo, cmd, cls = "secondary", aviso = null, extra = {}) =>
     botao(rotulo, cls, async (e) => {
+      // Guarda o botão antes do await: depois dele, e.currentTarget é null.
+      const b = e.currentTarget;
       if (aviso && !(await confirmar(aviso))) return;
-      e.currentTarget.disabled = true;
+      b.disabled = true;
       try {
-        await invoke(cmd, { id: f.id });
+        await invoke(cmd, { id: f.id, ...extra });
       } catch (err) {
         toast(err, true);
       }
@@ -227,8 +231,25 @@ function detalheFeature(f) {
     });
   if (f.estado === "aguardando") {
     const fase = FASES_ORQ.find(([id]) => id === f.fase)?.[1] ?? f.fase;
-    acoes.append(agir(`Aprovar ${fase} e seguir`, "orq_aprovar", "primary"));
+    // Aprovar os planos libera o Build: no modo "comandos", confirma mostrando as fatias (o plano vem da IA).
+    const comandos = f.fase === "planos" && f.modoBuild === "comandos";
+    const fatias = f.projetos.map((p) => `${p.pasta}: ${p.fatias.map((x) => `${x.id} ${x.titulo}`).join("; ") || "sem fatias"}`).join("\n");
+    acoes.append(agir(`Aprovar ${fase} e seguir`, "orq_aprovar", "primary",
+      comandos ? `O Build vai editar arquivos e rodar comandos (testes, artisan, npm) nestes projetos, fatia por fatia:\n\n${fatias}\n\nAprovar os planos e começar o Build?` : null,
+      { confirmado: comandos }));
   }
+  acoes.append(botao("Limite de custo", "link", async () => {
+    const v = await pedirTexto("Limite de custo da feature em US$ (vazio = sem limite):", f.custoMax ? String(f.custoMax) : "");
+    if (v === null) return;
+    const valor = v.trim() ? Number(v.replace(",", ".")) : null;
+    if (valor !== null && !(valor > 0)) return toast("Use um número maior que zero.", true);
+    try {
+      await invoke("orq_custo_max", { id: f.id, valor });
+    } catch (err) {
+      toast(err, true);
+    }
+    renderOrq();
+  }, "Muda o limite de custo (a feature pausa ao passar dele)"));
   if (f.estado === "rodando") acoes.append(agir("Pausar", "orq_pausar"));
   if (f.estado === "pausada") acoes.append(agir("Retomar", "orq_retomar", "primary"));
   if (!["concluida", "cancelada"].includes(f.estado)) acoes.append(agir("Cancelar feature", "orq_cancelar", "link danger", "Cancelar a feature? As execuções param; os arquivos ficam e cada execução continua com o Desfazer no histórico."));

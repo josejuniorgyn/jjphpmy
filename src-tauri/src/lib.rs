@@ -903,8 +903,13 @@ async fn orq_criar(nova: painel::orquestrador::NovaFeature) -> Result<painel::or
 }
 
 #[tauri::command]
-async fn orq_aprovar(id: String) -> Result<(), String> {
-    blocking(move || painel::orquestrador::aprovar(&id)).await
+async fn orq_aprovar(id: String, confirmado: bool) -> Result<(), String> {
+    blocking(move || painel::orquestrador::aprovar(&id, confirmado)).await
+}
+
+#[tauri::command]
+async fn orq_custo_max(id: String, valor: Option<f64>) -> Result<(), String> {
+    blocking(move || painel::orquestrador::definir_custo_max(&id, valor)).await
 }
 
 #[tauri::command]
@@ -1604,6 +1609,8 @@ pub fn run() {
             // Orquestrador de IA: contexto para rodar as CLIs e features interrompidas ficam pausadas.
             orq_configurar(app.handle());
             painel::orquestrador::recuperar(&Layout::system());
+            // Features rodando sem execução viva (esperando vaga) seguem sozinhas.
+            std::thread::spawn(painel::orquestrador::avancar_todas);
             // Corrige arquivos e PATH se algo mudou com o app fechado (pasta apagada, por exemplo).
             // Depois, se "Iniciar tudo automaticamente" estiver ligado, inicia os serviços.
             let handle = app.handle().clone();
@@ -1735,6 +1742,7 @@ pub fn run() {
             orq_lista,
             orq_criar,
             orq_aprovar,
+            orq_custo_max,
             orq_refazer,
             orq_corrigir,
             orq_pausar,

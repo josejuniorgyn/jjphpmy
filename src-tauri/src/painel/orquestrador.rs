@@ -81,6 +81,9 @@ pub struct ProjetoFeature {
     pub tarefas: std::collections::BTreeMap<String, Tarefa>,
     pub fatias: Vec<Fatia>,
     pub entrega: Entrega,
+    /// Hash de .git/config e dos hooks ao criar a feature: commit e push são
+    /// recusados se mudar (a IA pode ter alterado o .git durante o Build).
+    pub git_assinatura: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -122,6 +125,8 @@ pub struct NovaFeature {
     pub cli: String,
     pub modo_build: String,
     pub custo_max: Option<f64>,
+    /// O usuário confirmou na tela (branch, documentos e o modo do Build).
+    pub confirmado: bool,
 }
 
 /* ---------- Contexto (dado pelo app; os testes trocam) ---------- */
@@ -240,6 +245,12 @@ pub fn gravar_doc(www: &Path, pasta: &str, id: &str, nome: &str, texto: &str) ->
     }
     let base = dir_projeto(www, pasta)?;
     let dir = base.join("specs").join(id);
+    // Nada de criar pasta através de junção ou link (specs ou specs/{id}).
+    for d in [base.join("specs"), dir.clone()] {
+        if d.symlink_metadata().map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+            return Err(format!("{} é uma junção ou link: o documento não foi gravado.", d.display()));
+        }
+    }
     fs::create_dir_all(&dir).map_err(|e| format!("Não foi possível criar {}: {e}", dir.display()))?;
     let real = dir.canonicalize().map_err(|e| e.to_string())?;
     let base_real = base.canonicalize().map_err(|e| e.to_string())?;
@@ -279,6 +290,44 @@ fn conferir_projeto(git_exe: &Path, dir: &Path, pasta: &str) -> Result<String, S
     let head = head.trim().to_string();
     git::valid_hash(&head)?;
     Ok(head)
+}
+
+/// Hash de .git/config, .git/info/attributes e dos hooks (sem os *.sample).
+pub fn assinatura_git(dir: &Path) -> String {
+    use sha2::{Digest, Sha256};
+    let gd = dir.join(".git");
+    let mut h = Sha256::new();
+    for f in ["config", "info/attributes"] {
+        h.update(f.as_bytes());
+        h.update(fs::read(gd.join(f)).unwrap_or_default());
+    }
+    let mut hooks: Vec<PathBuf> = fs::read_dir(gd.join("hooks")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().map(|x| x != "sample").unwrap_or(true)).collect();
+    hooks.sort();
+    for p in hooks {
+        h.update(p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default().as_bytes());
+        h.update(fs::read(&p).unwrap_or_default());
+    }
+    format!("{:x}", h.finalize())
+}
+
+fn branch_atual(git_exe: &Path, dir: &Path) -> String {
+    g(git_exe, dir, &["symbolic-ref", "--short", "HEAD"]).map(|b| b.trim().to_string()).unwrap_or_default()
+}
+
+/// O projeto continua no branch da feature e com o .git como no início?
+fn conferir_entrega(git_exe: &Path, dir: &Path, p: &ProjetoFeature) -> Result<(), String> {
+    let atual = branch_atual(git_exe, dir);
+    if atual != p.branch {
+        return Err(format!("{} está no branch \"{atual}\", não em {}. Volte para o branch da feature.", p.pasta, p.branch));
+    }
+    if !p.git_assinatura.is_empty() && assinatura_git(dir) != p.git_assinatura {
+        return Err(format!(
+            "A configuração do git de {} (.git/config, .git/info/attributes ou os hooks) mudou desde o início da feature. \
+             Confira no terminal (git config --list --local e a pasta .git/hooks) e faça o commit/push por lá.",
+            p.pasta
+        ));
+    }
+    Ok(())
 }
 
 fn trocar_branch(git_exe: &Path, dir: &Path, branch: &str) -> Result<(), String> {
@@ -444,7 +493,10 @@ fn orientacao_correcao(f: &Feature, p: &ProjetoFeature, t: &Tarefa) -> String {
 
 /// Árvore com o estado atual do projeto (commitado + alterado + novo).
 fn arvore_atual(ctx: &Contexto, dir: &Path, id: &str) -> Result<String, String> {
-    let idx = dir_features(&ctx.layout).join(id).join("atual.index");
+    // Um índice por chamada: a tela e o motor podem pedir ao mesmo tempo.
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let idx = dir_features(&ctx.layout).join(id).join(format!("atual-{}-{}.index", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     ia_run::snapshot(&ctx.git, dir, &idx)
 }
 
@@ -483,6 +535,9 @@ pub fn criar(nova: NovaFeature) -> Result<Feature, String> {
     if !["editar", "comandos"].contains(&nova.modo_build.as_str()) {
         return Err("Modo do Build inválido.".into());
     }
+    if !nova.confirmado {
+        return Err("Confirme a criação da feature na tela.".into());
+    }
     let ctx = contexto(&nova.cli)?;
     let _l = lock();
     if arquivo(&ctx.layout, &id).exists() {
@@ -507,8 +562,20 @@ pub fn criar(nova: NovaFeature) -> Result<Feature, String> {
         }
         projetos.push((dir, ProjetoFeature { pasta: pasta.clone(), principal: *pasta == nova.principal, branch: branch.clone(), base, tarefas, ..Default::default() }));
     }
-    for (dir, p) in &projetos {
-        trocar_branch(&ctx.git, dir, &branch).map_err(|e| format!("{}: não foi possível criar/trocar o branch {branch}: {e}", p.pasta))?;
+    // Troca o branch de todos; se um falhar, os anteriores voltam ao branch de antes.
+    let mut trocados: Vec<(PathBuf, String)> = Vec::new();
+    for (dir, p) in &mut projetos {
+        let antes = branch_atual(&ctx.git, dir);
+        if let Err(e) = trocar_branch(&ctx.git, dir, &branch) {
+            for (d, b) in &trocados {
+                let _ = g(&ctx.git, d, &["switch", b]);
+            }
+            return Err(format!("{}: não foi possível criar/trocar o branch {branch}: {e}", p.pasta));
+        }
+        trocados.push((dir.clone(), antes));
+        // A base é o HEAD do branch da feature (se ele já existia, não é o de antes).
+        p.base = g(&ctx.git, dir, &["rev-parse", "--verify", "HEAD"])?.trim().to_string();
+        p.git_assinatura = assinatura_git(dir);
     }
     let agora = super::now();
     let f = Feature {
@@ -674,6 +741,13 @@ fn passo(ctx: &Contexto, id: &str) -> Result<(), String> {
             drop(l);
             return sync(ctx, id);
         }
+        // Limite de custo: não começa nada novo depois de passar.
+        if let Some(max) = f.custo_max.filter(|m| f.custo_usd > *m) {
+            f.estado = "pausada".into();
+            f.aviso = Some(format!("Pausada: o custo (US$ {:.2}) passou do limite de US$ {max:.2}. Aumente o limite (botão \"Limite de custo\") e retome.", f.custo_usd));
+            salvar(&ctx.layout, &f)?;
+            return Ok(());
+        }
         // Começa o que estiver pendente (o limite de execuções pode adiar).
         let mut iniciou = false;
         for prox in proximas(&f) {
@@ -714,6 +788,13 @@ fn passo(ctx: &Contexto, id: &str) -> Result<(), String> {
 fn iniciar_tarefa(ctx: &Contexto, f: &mut Feature, prox: &Proxima) -> Result<bool, String> {
     let p = f.projetos.iter().find(|p| p.pasta == prox.pasta).cloned().ok_or("Projeto sumiu da feature.")?;
     let dir = dir_projeto(&ctx.www, &p.pasta)?;
+    // Quem edita (Build e correção) só trabalha no branch da feature.
+    if prox.chave.starts_with("build:") || prox.chave == "correcao" {
+        let atual = branch_atual(&ctx.git, &dir);
+        if atual != p.branch {
+            return Err(format!("{} está no branch \"{atual}\", não em {}: volte para o branch da feature e refaça.", p.pasta, p.branch));
+        }
+    }
     let t = tarefa_mut(&mut p.clone(), &prox.chave).cloned().unwrap_or_default();
     let (orientacao, modo, extras, continuar) = match prox.chave.as_str() {
         "contratos" => {
@@ -769,7 +850,7 @@ fn iniciar_tarefa(ctx: &Contexto, f: &mut Feature, prox: &Proxima) -> Result<boo
         t.erro = None;
     }
     // Junta os textos e, no fim, conclui a tarefa (numa thread: o canal roda no envio dos eventos).
-    let (id, pasta, chave) = (f.id.clone(), p.pasta.clone(), prox.chave.clone());
+    let (id, pasta, chave, run) = (f.id.clone(), p.pasta.clone(), prox.chave.clone(), run_id.clone());
     let textos = Arc::new(Mutex::new(Vec::<String>::new()));
     let mut feito = false;
     ia_run::anexar(
@@ -780,8 +861,8 @@ fn iniciar_tarefa(ctx: &Contexto, f: &mut Feature, prox: &Proxima) -> Result<boo
                     Evento::Texto { texto } => trava(&textos).push(texto),
                     Evento::Fim { status, custo_usd, .. } if !feito => {
                         feito = true;
-                        let (id, pasta, chave, t) = (id.clone(), pasta.clone(), chave.clone(), trava(&textos).clone());
-                        std::thread::spawn(move || concluir(&id, &pasta, &chave, &status, custo_usd, t));
+                        let (id, pasta, chave, run, t) = (id.clone(), pasta.clone(), chave.clone(), run.clone(), trava(&textos).clone());
+                        std::thread::spawn(move || concluir(&id, &pasta, &chave, &run, &status, custo_usd, t));
                     }
                     _ => {}
                 }
@@ -793,11 +874,18 @@ fn iniciar_tarefa(ctx: &Contexto, f: &mut Feature, prox: &Proxima) -> Result<boo
 }
 
 /// Fim de uma execução: grava o documento da fase e segue.
-fn concluir(id: &str, pasta: &str, chave: &str, status: &str, custo: Option<f64>, textos: Vec<String>) {
+fn concluir(id: &str, pasta: &str, chave: &str, run_id: &str, status: &str, custo: Option<f64>, textos: Vec<String>) {
     let Ok(ctx) = contexto(CLI) else { return };
     {
         let _l = lock();
         let Ok(mut f) = carregar(&ctx.layout, id) else { return };
+        // Uma execução antiga (pausada e já substituída por Retomar/Refazer) não mexe na tarefa nova.
+        let atual = f.projetos.iter_mut().find(|p| p.pasta == pasta).and_then(|p| tarefa_mut(p, chave)).map(|t| t.run_id.as_deref() == Some(run_id) && t.status == "rodando");
+        if atual != Some(true) {
+            f.custo_usd += custo.unwrap_or(0.0);
+            let _ = salvar(&ctx.layout, &f);
+            return;
+        }
         let mut erro = (status != "ok").then(|| format!("a execução terminou com status \"{status}\""));
         let doc = match chave {
             "contratos" => Some("contratos.md"),
@@ -841,9 +929,9 @@ fn concluir(id: &str, pasta: &str, chave: &str, status: &str, custo: Option<f64>
                 t.custo_usd = custo;
             }
         }
-        if let Some(max) = f.custo_max.filter(|m| f.custo_usd > *m) {
+        if let Some(max) = f.custo_max.filter(|m| f.custo_usd > *m && f.estado == "rodando") {
             f.estado = "pausada".into();
-            f.aviso = Some(format!("Pausada: o custo (US$ {:.2}) passou do limite de US$ {max:.2}. Aumente o limite ou retome.", f.custo_usd));
+            f.aviso = Some(format!("Pausada: o custo (US$ {:.2}) passou do limite de US$ {max:.2}. Aumente o limite (botão \"Limite de custo\") e retome.", f.custo_usd));
             parar_execucoes(&f);
         }
         let _ = salvar(&ctx.layout, &f);
@@ -875,6 +963,10 @@ pub struct Pendencia {
 fn sync(ctx: &Contexto, id: &str) -> Result<(), String> {
     let _l = lock();
     let mut f = carregar(&ctx.layout, id)?;
+    // Pausada ou cancelada entre o passo e aqui (ou outro Sync já terminou): nada a fazer.
+    if f.estado != "rodando" || f.fase != "sync" {
+        return Ok(());
+    }
     let mut pend: Vec<Pendencia> = Vec::new();
     let contratos: Vec<Option<String>> = f.projetos.iter().map(|p| ler_doc(&ctx.www, &p.pasta, id, "contratos.md")).collect();
     let referencia = contratos.iter().flatten().next().cloned();
@@ -910,8 +1002,10 @@ fn sync(ctx: &Contexto, id: &str) -> Result<(), String> {
             resumo.push_str(&format!("- {}: {}\n", x.pasta, x.texto));
         }
     }
-    for p in &f.projetos {
-        gravar_doc(&ctx.www, &p.pasta, id, "sync.md", &resumo)?;
+    let falha = f.projetos.iter().find_map(|p| gravar_doc(&ctx.www, &p.pasta, id, "sync.md", &resumo).err().map(|e| format!("O Sync não conseguiu gravar o sync.md em {}: {e}", p.pasta)));
+    if let Some(aviso) = falha {
+        aguardar(&mut f, Some(aviso));
+        return salvar(&ctx.layout, &f);
     }
     if let Some(t) = f.tempos.iter_mut().rev().find(|t| t.fim.is_none()) {
         t.fim = Some(super::now());
@@ -938,10 +1032,17 @@ fn com_feature<T>(id: &str, mudar: impl FnOnce(&Contexto, &mut Feature) -> Resul
 }
 
 /// Aprova a fase que espera e passa para a próxima.
-pub fn aprovar(id: &str) -> Result<(), String> {
+pub fn aprovar(id: &str, confirmado: bool) -> Result<(), String> {
     com_feature(id, |_, f| {
         if f.estado != "aguardando" {
             return Err("Esta feature não está esperando aprovação.".into());
+        }
+        if f.fase == "contratos" && !f.projetos.iter().any(|p| p.tarefas.get("contratos").is_some_and(|t| t.status == "ok")) {
+            return Err("Os contratos não foram gerados: refaça a fase no projeto principal.".into());
+        }
+        // Aprovar os planos libera o Build: no modo "comandos", com confirmação (o plano vem da IA).
+        if f.fase == "planos" && f.modo_build == "comandos" && !confirmado {
+            return Err("Confirme o Build no modo \"editar e rodar comandos\".".into());
         }
         let prox = proxima_fase(&f.fase).ok_or("Não há próxima fase.")?;
         entrar_na_fase(f, prox);
@@ -957,7 +1058,16 @@ pub fn refazer(id: &str, pasta: &str, observacao: &str) -> Result<(), String> {
         if !["aguardando", "pausada"].contains(&f.estado.as_str()) {
             return Err("Espere a fase terminar (ou pause) para refazer.".into());
         }
+        if f.estado == "pausada" {
+            reset_interrompidas(f);
+        }
         let fase = f.fase.clone();
+        // Na review, uma correção com erro é refeita junto (senão a fase não anda).
+        if fase == "review" {
+            if let Some(c) = f.projetos.iter_mut().find(|p| p.pasta == pasta).and_then(|p| p.tarefas.get_mut("correcao")).filter(|c| c.status == "erro") {
+                *c = Tarefa { obs: c.obs.clone(), ..Tarefa::pendente() };
+            }
+        }
         let p = f.projetos.iter_mut().find(|p| p.pasta == pasta).ok_or("Projeto não está na feature.")?;
         let t = if fase == "build" {
             p.fatias.iter_mut().find(|x| x.tarefa.status == "erro").map(|x| &mut x.tarefa).ok_or("Nenhuma fatia com erro neste projeto.")?
@@ -994,9 +1104,8 @@ pub fn corrigir(id: &str, pasta: &str, observacao: &str) -> Result<(), String> {
         let p = f.projetos.iter_mut().find(|p| p.pasta == pasta).ok_or("Projeto não está na feature.")?;
         p.tarefas.insert("correcao".into(), Tarefa { obs: Some(observacao.chars().take(5000).collect()), ..Tarefa::pendente() });
         p.tarefas.insert("review".into(), Tarefa::pendente());
-        // A correção gera alterações novas: a entrega (commit/push) fica disponível de novo.
-        p.entrega.push = None;
-        p.entrega.erro = None;
+        // A correção gera alterações novas: commit e push ficam disponíveis de novo.
+        p.entrega = Entrega::default();
         entrar_na_fase(f, "review");
         Ok(())
     })?;
@@ -1021,22 +1130,37 @@ pub fn retomar(id: &str) -> Result<(), String> {
         if f.estado != "pausada" {
             return Err("A feature não está pausada.".into());
         }
-        // Tarefas interrompidas voltam para a fila.
-        let ativas: Vec<String> = ia_run::ativas().into_iter().map(|a| a.run_id).collect();
-        for p in &mut f.projetos {
-            for t in p.tarefas.values_mut().chain(p.fatias.iter_mut().map(|x| &mut x.tarefa)) {
-                let viva = t.run_id.as_ref().map(|r| ativas.contains(r)).unwrap_or(false);
-                if t.status == "rodando" && !viva || t.status == "erro" && t.erro.as_deref().unwrap_or("").contains("parado") {
-                    *t = Tarefa { obs: t.obs.clone(), ..Tarefa::pendente() };
-                }
-            }
-        }
+        reset_interrompidas(f);
         f.estado = "rodando".into();
         f.aviso = None;
         Ok(())
     })?;
     avancar(id);
     Ok(())
+}
+
+/// Tarefas interrompidas (rodando sem execução viva, ou paradas) voltam para a fila.
+fn reset_interrompidas(f: &mut Feature) {
+    let ativas: Vec<String> = ia_run::ativas().into_iter().map(|a| a.run_id).collect();
+    for p in &mut f.projetos {
+        for t in p.tarefas.values_mut().chain(p.fatias.iter_mut().map(|x| &mut x.tarefa)) {
+            let viva = t.run_id.as_ref().map(|r| ativas.contains(r)).unwrap_or(false);
+            if t.status == "rodando" && !viva || t.status == "erro" && t.erro.as_deref().unwrap_or("").contains("parado") {
+                *t = Tarefa { obs: t.obs.clone(), ..Tarefa::pendente() };
+            }
+        }
+    }
+}
+
+/// Muda o limite de custo (None = sem limite).
+pub fn definir_custo_max(id: &str, valor: Option<f64>) -> Result<(), String> {
+    com_feature(id, |_, f| {
+        f.custo_max = valor.filter(|v| v.is_finite() && *v > 0.0);
+        if f.estado == "pausada" && f.aviso.as_deref().unwrap_or("").contains("custo") {
+            f.aviso = Some("Limite de custo alterado: clique em Retomar.".into());
+        }
+        Ok(())
+    })
 }
 
 pub fn cancelar(id: &str) -> Result<(), String> {
@@ -1102,60 +1226,100 @@ pub fn mensagem_proposta(f: &Feature, p: &ProjetoFeature) -> String {
     m
 }
 
+/// Lê a feature e o projeto (sem segurar o lock durante o git).
+fn projeto_para_entrega(id: &str, pasta: &str) -> Result<(Contexto, PathBuf, ProjetoFeature), String> {
+    let ctx = contexto(CLI)?;
+    let f = carregar(&ctx.layout, id)?;
+    let p = f.projetos.iter().find(|p| p.pasta == pasta).cloned().ok_or("Projeto não está na feature.")?;
+    let dir = dir_projeto(&ctx.www, pasta)?;
+    Ok((ctx, dir, p))
+}
+
+/// Grava o resultado da entrega (commit, push ou erro) no estado da feature.
+fn registrar_entrega(ctx: &Contexto, id: &str, pasta: &str, mudar: impl FnOnce(&mut Entrega)) -> Result<(), String> {
+    {
+        let _l = lock();
+        let mut f = carregar(&ctx.layout, id)?;
+        if let Some(p) = f.projetos.iter_mut().find(|p| p.pasta == pasta) {
+            mudar(&mut p.entrega);
+        }
+        salvar(&ctx.layout, &f)?;
+    }
+    (ctx.mudou)();
+    Ok(())
+}
+
 /// Commit aprovado pelo usuário: `git add -A` e `git commit -F -` (mensagem pelo stdin).
 pub fn commit(id: &str, pasta: &str, mensagem: &str) -> Result<String, String> {
     if mensagem.trim().is_empty() || mensagem.len() > 20_000 {
         return Err("Escreva a mensagem do commit.".into());
     }
-    com_feature(id, |ctx, f| {
-        if ia_run::ocupada(pasta) {
-            return Err("Há uma IA trabalhando neste projeto.".into());
-        }
-        let p = f.projetos.iter_mut().find(|p| p.pasta == pasta).ok_or("Projeto não está na feature.")?;
-        let dir = dir_projeto(&ctx.www, pasta)?;
-        let atual = g(&ctx.git, &dir, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_default();
-        if atual.trim() != p.branch {
-            return Err(format!("{pasta} está no branch \"{}\", não em {}. Volte para o branch da feature.", atual.trim(), p.branch));
-        }
+    let (ctx, dir, p) = projeto_para_entrega(id, pasta)?;
+    if ia_run::ocupada(pasta) {
+        return Err("Há uma IA trabalhando neste projeto.".into());
+    }
+    let r = (|| {
+        conferir_entrega(&ctx.git, &dir, &p)?;
         g(&ctx.git, &dir, &["add", "-A"])?;
         let (codigo, _) = git::run_with(&ctx.git, &dir, &["commit", "-F", "-"], &[], Some(mensagem.as_bytes().to_vec()), Duration::from_secs(120))?;
         if codigo != 0 {
-            let e = "git commit falhou (nada para commitar, ou um hook do projeto recusou).".to_string();
-            p.entrega.erro = Some(e.clone());
-            return Err(e);
+            return Err("git commit falhou: nada para commitar, um hook do projeto recusou ou falta user.name/user.email (confira no terminal).".to_string());
         }
-        let hash = g(&ctx.git, &dir, &["rev-parse", "HEAD"])?.trim().to_string();
-        p.entrega = Entrega { commit: Some(hash.clone()), push: None, erro: None };
-        Ok(hash)
-    })
+        Ok(g(&ctx.git, &dir, &["rev-parse", "HEAD"])?.trim().to_string())
+    })();
+    match r {
+        Ok(hash) => {
+            registrar_entrega(&ctx, id, pasta, |e| *e = Entrega { commit: Some(hash.clone()), push: None, erro: None })?;
+            Ok(hash)
+        }
+        Err(e) => {
+            let _ = registrar_entrega(&ctx, id, pasta, |x| x.erro = Some(e.clone()));
+            Err(e)
+        }
+    }
 }
 
-/// Push aprovado pelo usuário: `git push -u origin feature/{id}` (sem --force).
+/// Push aprovado pelo usuário: `git push -u origin feature/{id}` (sem --force),
+/// só com a pasta limpa e o commit da entrega no topo do branch.
 pub fn push(id: &str, pasta: &str) -> Result<String, String> {
-    com_feature(id, |ctx, f| {
-        let p = f.projetos.iter_mut().find(|p| p.pasta == pasta).ok_or("Projeto não está na feature.")?;
-        if p.entrega.commit.is_none() {
-            return Err("Faça o commit antes do push.".into());
+    let (ctx, dir, p) = projeto_para_entrega(id, pasta)?;
+    let Some(commit) = p.entrega.commit.clone() else {
+        return Err("Faça o commit antes do push.".into());
+    };
+    let r = (|| {
+        conferir_entrega(&ctx.git, &dir, &p)?;
+        if !g(&ctx.git, &dir, &["status", "--porcelain"])?.trim().is_empty() {
+            return Err(format!("{pasta} tem alterações sem commit: faça o commit antes do push."));
         }
-        let dir = dir_projeto(&ctx.www, pasta)?;
+        if g(&ctx.git, &dir, &["rev-parse", "HEAD"])?.trim() != commit {
+            return Err(format!("O topo do branch de {pasta} não é o commit da entrega: confira no terminal."));
+        }
         let remotos = g(&ctx.git, &dir, &["remote"])?;
         if !remotos.lines().any(|r| r.trim() == "origin") {
             return Err(format!("{pasta} não tem o remoto \"origin\"."));
         }
         git::valid_branch(&p.branch)?;
         let destino = format!("refs/heads/{0}:refs/heads/{0}", p.branch);
-        let (codigo, saida) = git::run_with(&ctx.git, &dir, &["push", "-u", "origin", &destino], &[], None, Duration::from_secs(180))?;
+        let (codigo, _) = git::run_with(&ctx.git, &dir, &["push", "-u", "origin", &destino], &[], None, Duration::from_secs(180))?;
         if codigo != 0 {
-            let e = format!("git push falhou (código {codigo}). Confira o acesso ao remoto no terminal.");
-            p.entrega.erro = Some(e.clone());
-            return Err(e);
+            return Err(format!("git push falhou (código {codigo}). Confira o acesso ao remoto no terminal."));
         }
-        let r = format!("Enviado para origin/{}", p.branch);
-        p.entrega.push = Some(r.clone());
-        p.entrega.erro = None;
-        let _ = saida;
-        Ok(r)
-    })
+        Ok(format!("Enviado para origin/{}", p.branch))
+    })();
+    match r {
+        Ok(msg) => {
+            let m = msg.clone();
+            registrar_entrega(&ctx, id, pasta, |e| {
+                e.push = Some(m);
+                e.erro = None;
+            })?;
+            Ok(msg)
+        }
+        Err(e) => {
+            let _ = registrar_entrega(&ctx, id, pasta, |x| x.erro = Some(e.clone()));
+            Err(e)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1306,7 +1470,9 @@ mod tests_real {
             cli: "claude".into(),
             modo_build: "editar".into(),
             custo_max: None,
+            confirmado: true,
         };
+        assert!(criar(NovaFeature { confirmado: false, ..nova() }).unwrap_err().contains("Confirme"));
         assert!(criar(nova()).unwrap_err().contains("alterações não commitadas"));
         fs::remove_file(www.join("meucliente_bff").join("sujo.txt")).unwrap();
 
@@ -1323,14 +1489,14 @@ mod tests_real {
         for p in ["meucliente_api", "meucliente_bff"] {
             assert!(ler_doc(&www, p, &id, "contratos.md").unwrap().contains("PATCH /v1/exemplo"));
         }
-        assert!(aprovar(&id).is_ok());
+        assert!(aprovar(&id, false).is_ok());
         let f = esperar(&layout, &id, |f| f.estado == "aguardando" && f.fase == "specs", "specs");
         assert!(ler_doc(&www, "meucliente_bff", &id, "spec.md").unwrap().contains("REQ-1"));
         assert!(f.projetos.iter().all(|p| p.tarefas["specs"].status == "ok"));
-        aprovar(&id).unwrap();
+        aprovar(&id, false).unwrap();
         let f = esperar(&layout, &id, |f| f.estado == "aguardando" && f.fase == "planos", "planos");
         assert!(f.projetos.iter().all(|p| p.fatias.len() == 2));
-        aprovar(&id).unwrap();
+        aprovar(&id, false).unwrap();
 
         // Build (2 fatias por projeto), Review e Sync seguem sozinhos.
         let f = esperar(&layout, &id, |f| f.estado == "concluida", "build, review e sync");
@@ -1353,6 +1519,13 @@ mod tests_real {
         assert!(f.projetos[1].tarefas.get("correcao").is_none());
         assert!(corrigir(&id, "meucliente_bff", "").is_ok());
         let f = esperar(&layout, &id, |f| f.estado == "concluida" && f.projetos[1].tarefas.get("correcao").is_some_and(|t| t.status == "ok"), "segunda correção");
+
+        // A IA (ou alguém) mexe no .git/config: commit recusado até conferir.
+        let cfg_git = www.join("meucliente_bff").join(".git").join("config");
+        let original = fs::read_to_string(&cfg_git).unwrap();
+        fs::write(&cfg_git, format!("{original}[core]\n\thooksPath = C:/fora\n")).unwrap();
+        assert!(commit(&id, "meucliente_bff", "x").unwrap_err().contains("configuração do git"));
+        fs::write(&cfg_git, original).unwrap();
 
         // Commit e push aprovados (push só no projeto com remoto).
         assert!(push(&id, "meucliente_api").unwrap_err().contains("commit antes"));

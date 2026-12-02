@@ -30,6 +30,11 @@ const STACK_NOMES = {
 async function confirmar(mensagem) {
   const ask = window.__TAURI__?.dialog?.ask;
   if (ask) return ask(mensagem, { title: "JJPHPMY", kind: "warning", okLabel: "Sim", cancelLabel: "Cancelar" });
+  // Dentro do app sem o diálogo nativo: recusa (o confirm() da webview diria "sim" sozinho).
+  if (window.__TAURI__) {
+    toast("Não foi possível mostrar a confirmação. Nada foi feito.", true);
+    return false;
+  }
   return window.confirm(mensagem);
 }
 
