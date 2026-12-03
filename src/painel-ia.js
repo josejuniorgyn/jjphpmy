@@ -33,7 +33,7 @@ function seloIa(pasta) {
   const a = iaAtivaEm(pasta);
   if (!a) return null;
   const s = selo("IA trabalhando…", "ia-ativa");
-  s.title = `${a.cli} · ${MODOS[a.modo] ?? a.modo} · desde ${dataHora(a.inicio)}`;
+  s.title = `${a.cli} · ${t(MODOS[a.modo] ?? a.modo)} · ${tf("desde {data}", { data: dataHora(a.inicio) })}`;
   return s;
 }
 
@@ -52,10 +52,10 @@ function duracao(ms) {
 }
 
 function resumoFim(ev) {
-  const partes = [`${STATUS_IA[ev.status] ?? ev.status} em ${duracao(ev.duracaoMs)}`];
+  const partes = [tf("{status} em {tempo}", { status: t(STATUS_IA[ev.status] ?? ev.status), tempo: duracao(ev.duracaoMs) })];
   if (ev.custoUsd != null) partes.push(`US$ ${ev.custoUsd.toLocaleString(idioma(), { maximumFractionDigits: 4 })}`);
   if (ev.tokens != null) partes.push(`${ev.tokens.toLocaleString(idioma())} tokens`);
-  partes.push(`${ev.arquivos.length} arquivo(s) alterado(s)`);
+  partes.push(tf("{n} arquivo(s) alterado(s)", { n: ev.arquivos.length }));
   return partes.join(" · ");
 }
 
@@ -237,13 +237,13 @@ function listaArquivosIa(box, arquivos, pasta, opcoes) {
     return;
   }
   const barra = el("div", "inline-actions");
-  barra.append(el("strong", null, `${arquivos.length} arquivo(s)`));
+  barra.append(el("strong", null, tf("{n} arquivo(s)", { n: arquivos.length })));
   barra.append(botao("Abrir no VS Code", "link", () => abrirVsCode(pasta)));
   if (opcoes.desfazer) {
     barra.append(
       botao("Desfazer tudo", "link danger", async () => {
         const lista = arquivos.map((a) => `${a.status} ${a.caminho}`).join("\n");
-        if (!(await confirmar(`Desfazer as alterações da IA nestes arquivos?\n\n${lista}\n\nArquivos criados pela IA serão apagados. Arquivos que mudaram depois desta execução não são tocados.`))) return;
+        if (!(await confirmar(tf("Desfazer as alterações da IA nestes arquivos?\n\n{lista}\n\nArquivos criados pela IA serão apagados. Arquivos que mudaram depois desta execução não são tocados.", { lista })))) return;
         await opcoes.desfazer(null);
       }),
     );
@@ -251,7 +251,7 @@ function listaArquivosIa(box, arquivos, pasta, opcoes) {
   box.append(barra);
   const ul = el("ul", "ia-arquivos");
   const LIMITE = 500;
-  if (arquivos.length > LIMITE) box.append(el("p", "pp-aviso", `Mostrando ${LIMITE} de ${arquivos.length} arquivos (confira o .gitignore: pastas como node_modules não deveriam aparecer).`));
+  if (arquivos.length > LIMITE) box.append(el("p", "pp-aviso", tf("Mostrando {limite} de {total} arquivos (confira o .gitignore: pastas como node_modules não deveriam aparecer).", { limite: LIMITE, total: arquivos.length })));
   for (const a of arquivos.slice(0, LIMITE)) {
     const li = el("li");
     const diff = el("div", "ia-diff");
@@ -266,7 +266,7 @@ function listaArquivosIa(box, arquivos, pasta, opcoes) {
     if (opcoes.desfazer) {
       li.append(
         botao("Desfazer", "link danger", async () => {
-          if (!(await confirmar(`Desfazer a alteração da IA em ${a.caminho}?${a.status === "A" ? "\nO arquivo foi criado pela IA e será apagado." : ""}`))) return;
+          if (!(await confirmar(`${tf("Desfazer a alteração da IA em {caminho}?", { caminho: a.caminho })}${a.status === "A" ? `\n${t("O arquivo foi criado pela IA e será apagado.")}` : ""}`))) return;
           await opcoes.desfazer([a.caminho]);
         }),
       );
@@ -281,7 +281,7 @@ function listaArquivosIa(box, arquivos, pasta, opcoes) {
 async function desfazerIa(pasta, runId, caminhos) {
   try {
     const feitos = await invoke("painel_ia_desfazer", { pasta, runId, caminhos });
-    toast(`Desfeito: ${feitos.length} arquivo(s).`);
+    toast(tf("Desfeito: {n} arquivo(s).", { n: feitos.length }));
     return true;
   } catch (err) {
     toast(err, true);
@@ -397,7 +397,7 @@ async function abaIa(box, extra) {
     });
     const excluirModelo = botao("Excluir modelo", "link danger", async () => {
       const i = Number(selModelo.value);
-      if (selModelo.value === "" || !(await confirmar(`Excluir o modelo "${IAR.modelos[i].nome}"?`))) return;
+      if (selModelo.value === "" || !(await confirmar(tf('Excluir o modelo "{nome}"?', { nome: IAR.modelos[i].nome })))) return;
       await salvarModelos(IAR.modelos.filter((_, j) => j !== i));
     });
 
@@ -554,7 +554,7 @@ function mostrarResultado(pasta, runId, fim, textos, box) {
 
 /** Mostra uma execução do histórico (saída refeita do log). */
 async function reabrirExecucao(pasta, reg, saidaBox, resultado) {
-  saidaBox.replaceChildren(el("div", "ia-aviso", `Execução de ${dataHora(reg.data)} · ${reg.cliNome || reg.cli} · ${MODOS[reg.modo] ?? reg.modo}`));
+  saidaBox.replaceChildren(el("div", "ia-aviso", `${tf("Execução de {data}", { data: dataHora(reg.data) })} · ${reg.cliNome || reg.cli} · ${t(MODOS[reg.modo] ?? reg.modo)}`));
   const orient = el("pre", "ia-orientacao-lida", reg.orientacao);
   saidaBox.append(orient);
   resultado.replaceChildren();
@@ -671,7 +671,7 @@ async function renderMonitor() {
 function renderAtivasMonitor() {
   const box = $("#ia-mon-ativas");
   if (!box) return;
-  box.replaceChildren(el("h3", null, `Em andamento (${IAR.ativas.length})`));
+  box.replaceChildren(el("h3", null, tf("Em andamento ({n})", { n: IAR.ativas.length })));
   if (!IAR.ativas.length) {
     box.append(el("p", "hint", "Nenhuma IA trabalhando agora. Envie uma orientação pela aba IA de um projeto."));
     return;
@@ -742,7 +742,7 @@ function renderBlocosAlteracoes() {
     for (const [branch, ps] of lista) {
       const bloco = el("div", "ia-feature");
       const cab = el("div", "ia-feature-cab");
-      cab.append(el("span", "pp-branch", branch), el("span", "hint", ` ${ps.length} projetos · ${ps.reduce((s, p) => s + total(p), 0)} alteração(ões) não commitada(s)`));
+      cab.append(el("span", "pp-branch", branch), el("span", "hint", ` ${tf("{n} projetos · {m} alteração(ões) não commitada(s)", { n: ps.length, m: ps.reduce((s, p) => s + total(p), 0) })}`));
       bloco.append(cab);
       const linhas = el("div", "ia-feature-projetos");
       for (const p of ps) linhas.append(linhaAlteracao(p, total(p)));
@@ -754,7 +754,7 @@ function renderBlocosAlteracoes() {
   const abox = $("#ia-mon-alteracoes");
   if (abox) {
     const com = projetos.filter((p) => total(p) > 0).sort((a, b) => total(b) - total(a));
-    abox.replaceChildren(el("h3", null, `Alterações não commitadas (${com.length} projeto(s))`));
+    abox.replaceChildren(el("h3", null, tf("Alterações não commitadas ({n} projeto(s))", { n: com.length })));
     if (!com.length) abox.append(el("p", "hint", "Todos os projetos com git estão limpos."));
     const linhas = el("div", "ia-feature-projetos");
     for (const p of com) linhas.append(linhaAlteracao(p, total(p)));
@@ -770,7 +770,7 @@ function linhaAlteracao(p, n) {
   const s = iaAtivaEm(p.pasta);
   cab.append(nome);
   if (s) cab.append(" ", selo("IA trabalhando…", "ia-ativa"));
-  cab.append(" ", el("span", "pp-branch", p.git.branch ?? "(sem branch)"), " ", selo(n ? `${n} alteração(ões)` : "limpo", n ? "ia-sujo" : "ia-limpo"));
+  cab.append(" ", el("span", "pp-branch", p.git.branch ?? "(sem branch)"), " ", selo(n ? tf("{n} alteração(ões)", { n }) : t("limpo"), n ? "ia-sujo" : "ia-limpo"));
   const corpo = el("div", "ia-alt-corpo");
   corpo.hidden = true;
   // Fica aberta entre as atualizações do Monitor (a lista é recarregada).
@@ -859,7 +859,7 @@ function detalheExecucao(r) {
   abas.setAttribute("role", "tablist");
   const conteudo = el("div", "pp-conteudo");
   const md = r.arquivos.filter((a) => a.status !== "D" && /\.(md|markdown)$/i.test(a.caminho));
-  const lista = [["geral", "Visão geral"], ["alteracoes", `Alterações (${r.arquivos.length})`], ["eventos", "Eventos"], ["documentos", `Documentos (${md.length})`]];
+  const lista = [["geral", "Visão geral"], ["alteracoes", tf("Alterações ({n})", { n: r.arquivos.length })], ["eventos", "Eventos"], ["documentos", tf("Documentos ({n})", { n: md.length })]];
   const trocar = async (id) => {
     for (const b of abas.children) {
       b.classList.toggle("active", b.dataset.aba === id);

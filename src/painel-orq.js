@@ -61,7 +61,7 @@ async function renderOrq() {
     c.type = "button";
     const fase = FASES_ORQ.find(([id]) => id === f.fase)?.[1] ?? f.fase;
     c.append(el("strong", null, f.nome), " ", selo(ESTADOS_ORQ[f.estado] ?? f.estado, `orq-${f.estado}`));
-    c.append(el("div", "hint", `${fase} · ${f.projetos.length} projeto(s) · ${totalFeature(f)}${f.custoUsd ? ` · US$ ${f.custoUsd.toFixed(2)}` : ""}`));
+    c.append(el("div", "hint", `${t(fase)} · ${tf("{n} projeto(s)", { n: f.projetos.length })} · ${totalFeature(f)}${f.custoUsd ? ` · US$ ${f.custoUsd.toFixed(2)}` : ""}`));
     c.addEventListener("click", () => {
       ORQ.aberta = f.id;
       ORQ.aba = "geral";
@@ -112,7 +112,7 @@ async function formNovaFeature(box) {
     const l = el("label", "ia-check");
     const alt = p.git.alteracoes ?? {};
     const sujo = (alt.m ?? 0) + (alt.a ?? 0) + (alt.d ?? 0) + (alt.u ?? 0);
-    l.append(i, ` ${p.pasta}`, el("span", "hint", ` ${p.git.branch ?? ""}${sujo ? ` · ${sujo} alteração(ões): faça commit antes` : ""}`));
+    l.append(i, ` ${p.pasta}`, el("span", "hint", ` ${p.git.branch ?? ""}${sujo ? ` · ${tf("{n} alteração(ões): faça commit antes", { n: sujo })}` : ""}`));
     lista.append(l);
   }
   if (!projetos.length) lista.append(el("p", "hint", "Nenhum projeto com git no painel."));
@@ -165,18 +165,18 @@ async function formNovaFeature(box) {
     if (!nova.nome || !nova.pedido || !nova.projetos.length) return toast("Preencha o nome, o pedido e escolha os projetos.", true);
     if (!nova.cli || !CLIS_ORQ.includes(nova.cli)) return toast("Instale o Claude Code ou o Codex CLI pela aba Pacotes (Inteligência artificial).", true);
     const avisos = [
-      `O JJPHPMY vai criar e trocar para o branch feature/… em ${nova.projetos.length} projeto(s) (só com a pasta limpa).`,
-      "As IAs leem os projetos e gravam os documentos em specs/{feature}/ de cada um.",
+      tf("O JJPHPMY vai criar e trocar para o branch feature/… em {n} projeto(s) (só com a pasta limpa).", { n: nova.projetos.length }),
+      t("As IAs leem os projetos e gravam os documentos em specs/{feature}/ de cada um."),
     ];
-    if (nova.modoBuild === "comandos") avisos.push("No Build, a IA vai poder editar arquivos e rodar comandos (testes, artisan, npm).");
-    if (!(await confirmar(`${avisos.join("\n")}\n\nCriar a feature?`))) return;
+    if (nova.modoBuild === "comandos") avisos.push(t("No Build, a IA vai poder editar arquivos e rodar comandos (testes, artisan, npm)."));
+    if (!(await confirmar(`${avisos.join("\n")}\n\n${t("Criar a feature?")}`))) return;
     nova.confirmado = true;
     criar.disabled = true;
     try {
       const f = await invoke("orq_criar", { nova });
       ORQ.aberta = f.id;
       ORQ.aba = "geral";
-      toast(`Feature "${f.nome}" criada: começando os contratos.`);
+      toast(tf('Feature "{nome}" criada: começando os contratos.', { nome: f.nome }));
       renderOrq();
     } catch (err) {
       criar.disabled = false;
@@ -243,14 +243,14 @@ function detalheFeature(f) {
   t1.append(el("span", null, f.nome), " ", selo(ESTADOS_ORQ[f.estado] ?? f.estado, `orq-${f.estado}`));
   cab.append(t1);
   const info = [`branch feature/${f.id}`, `total ${totalFeature(f)}`];
-  if (f.estado === "aguardando" && f.aguardandoDesde) info.push(`aguardando você há ${duracao((agoraS() - f.aguardandoDesde) * 1000)}`);
-  if (f.custoUsd) info.push(`US$ ${f.custoUsd.toFixed(2)}${f.custoMax ? ` de ${f.custoMax.toFixed(2)}` : ""}`);
+  if (f.estado === "aguardando" && f.aguardandoDesde) info.push(tf("aguardando você há {tempo}", { tempo: duracao((agoraS() - f.aguardandoDesde) * 1000) }));
+  if (f.custoUsd) info.push(f.custoMax ? tf("US$ {custo} de {max}", { custo: f.custoUsd.toFixed(2), max: f.custoMax.toFixed(2) }) : `US$ ${f.custoUsd.toFixed(2)}`);
   info.push(f.modoBuild === "comandos" ? "build edita e roda comandos" : "build só edita");
   cab.append(el("div", "hint", info.join(" · ")));
   box.append(cab, barraFases(f));
   if (f.aviso) box.append(el("div", "pp-aviso", f.aviso));
   if (f.estado === "aguardando" && f.fase === "planos") {
-    box.append(el("p", "hint", `Você pode editar o specs/${f.id}/plano.md de cada projeto antes de aprovar: as fatias ("- S1: título") são lidas de novo na aprovação.`));
+    box.append(el("p", "hint", tf('Você pode editar o specs/{id}/plano.md de cada projeto antes de aprovar: as fatias ("- S1: título") são lidas de novo na aprovação.', { id: f.id })));
   }
 
   const acoes = el("div", "inline-actions");
@@ -272,8 +272,8 @@ function detalheFeature(f) {
     // Aprovar os planos libera o Build: no modo "comandos", confirma mostrando as fatias (o plano vem da IA).
     const comandos = f.fase === "planos" && f.modoBuild === "comandos";
     const fatias = f.projetos.map((p) => `${p.pasta}: ${p.fatias.map((x) => `${x.id} ${x.titulo}`).join("; ") || "sem fatias"}`).join("\n");
-    acoes.append(agir(`Aprovar ${fase} e seguir`, "orq_aprovar", "primary",
-      comandos ? `O Build vai editar arquivos e rodar comandos (testes, artisan, npm) nestes projetos, fatia por fatia:\n\n${fatias}\n\nAprovar os planos e começar o Build?` : null,
+    acoes.append(agir(tf("Aprovar {fase} e seguir", { fase: t(fase) }), "orq_aprovar", "primary",
+      comandos ? tf("O Build vai editar arquivos e rodar comandos (testes, artisan, npm) nestes projetos, fatia por fatia:\n\n{fatias}\n\nAprovar os planos e começar o Build?", { fatias }) : null,
       { confirmado: comandos }));
   }
   acoes.append(botao("Limite de custo", "link", async () => {
@@ -358,7 +358,7 @@ function abaGeralOrq(box, f) {
     }));
     if (podeRefazer && (f.fase === "build" ? p.fatias.some((x) => x.tarefa.status === "erro") : p.tarefas[f.fase])) {
       acoes.append(botao("Refazer", "link", async () => {
-        const obs = await pedirTexto(`Refazer ${f.fase} em ${p.pasta}. Observação para a IA (opcional):`, "", true);
+        const obs = await pedirTexto(tf("Refazer {fase} em {pasta}. Observação para a IA (opcional):", { fase: t(FASES_ORQ.find(([id]) => id === f.fase)?.[1] ?? f.fase), pasta: p.pasta }), "", true);
         if (obs === null) return;
         try {
           await invoke("orq_refazer", { id: f.id, pasta: p.pasta, observacao: obs });
@@ -372,10 +372,10 @@ function abaGeralOrq(box, f) {
     const posReview = f.estado === "concluida" || (f.estado === "aguardando" && ["review", "sync"].includes(f.fase));
     if (posReview && p.tarefas.review?.status === "ok" && !iaAtivaEm(p.pasta)) {
       acoes.append(botao("Corrigir com IA", "link", async () => {
-        const obs = await pedirTexto(`Corrigir em ${p.pasta} o que a review apontou (specs/${f.id}/review.md). Observação para a IA (opcional):`, "", true);
+        const obs = await pedirTexto(tf("Corrigir em {pasta} o que a review apontou (specs/{id}/review.md). Observação para a IA (opcional):", { pasta: p.pasta, id: f.id }), "", true);
         if (obs === null) return;
         const modo = f.modoBuild === "comandos" ? "editar arquivos e rodar comandos" : "editar arquivos";
-        if (!(await confirmar(`A IA vai ${modo} em ${p.pasta} para corrigir o review, e depois a review e o Sync rodam de novo. Cada execução tem Desfazer no histórico.\n\nCorrigir?`))) return;
+        if (!(await confirmar(tf("A IA vai {modo} em {pasta} para corrigir o review, e depois a review e o Sync rodam de novo. Cada execução tem Desfazer no histórico.\n\nCorrigir?", { modo: t(modo), pasta: p.pasta })))) return;
         try {
           await invoke("orq_corrigir", { id: f.id, pasta: p.pasta, observacao: obs });
         } catch (err) {
@@ -413,7 +413,7 @@ function abaGeralOrq(box, f) {
 function formEntrega(f, p) {
   const box = el("div", "orq-entrega-form");
   if (p.entrega.push) {
-    box.append(el("span", "hint", `${p.pasta}: entregue (${p.entrega.push}).`));
+    box.append(el("span", "hint", tf("{pasta}: entregue ({push}).", { pasta: p.pasta, push: p.entrega.push })));
     return box;
   }
   const msg = el("textarea", "ia-orientacao");
@@ -423,7 +423,7 @@ function formEntrega(f, p) {
     if (!msg.value) msg.value = m;
   }).catch(() => {});
   const fazer = async (comando, args, rotulo) => {
-    if (!(await confirmar(`${rotulo} em ${p.pasta}?`))) return;
+    if (!(await confirmar(tf("{acao} em {pasta}?", { acao: rotulo, pasta: p.pasta })))) return;
     try {
       toast(await invoke(comando, args));
     } catch (err) {
@@ -434,14 +434,14 @@ function formEntrega(f, p) {
   const linha = el("div", "ia-linha");
   // Commit sempre disponível até o push: uma correção depois do commit gera alterações novas.
   const titulo = p.entrega.commit
-    ? `${p.pasta}: commit ${p.entrega.commit.slice(0, 8)} feito. Se houver alterações novas (ex.: depois de uma correção), faça outro commit.`
-    : `Commit de ${p.pasta} (branch ${p.branch})`;
+    ? tf("{pasta}: commit {hash} feito. Se houver alterações novas (ex.: depois de uma correção), faça outro commit.", { pasta: p.pasta, hash: p.entrega.commit.slice(0, 8) })
+    : tf("Commit de {pasta} (branch {branch})", { pasta: p.pasta, branch: p.branch });
   box.append(el("span", "orq-rotulo", titulo), msg);
   linha.append(
-    botao("Commit", "secondary", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: false }, "Fazer o commit (git add -A + commit)")),
-    botao("Commit e push", p.entrega.commit ? "secondary" : "primary", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: true }, `Fazer o commit e enviar para origin/${p.branch}`)),
+    botao("Commit", "secondary", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: false }, t("Fazer o commit (git add -A + commit)"))),
+    botao("Commit e push", p.entrega.commit ? "secondary" : "primary", () => fazer("orq_commit", { id: f.id, pasta: p.pasta, mensagem: msg.value, push: true }, tf("Fazer o commit e enviar para origin/{branch}", { branch: p.branch }))),
   );
-  if (p.entrega.commit) linha.append(botao("Push", "primary", () => fazer("orq_push", { id: f.id, pasta: p.pasta }, `Enviar para origin/${p.branch}`)));
+  if (p.entrega.commit) linha.append(botao("Push", "primary", () => fazer("orq_push", { id: f.id, pasta: p.pasta }, tf("Enviar para origin/{branch}", { branch: p.branch }))));
   box.append(linha);
   return box;
 }
@@ -457,7 +457,7 @@ async function abaAlteracoesOrq(box, f) {
     const pasta = ORQ.projetoAlt;
     try {
       const arquivos = (await invoke("orq_alteracoes", { id: f.id, pasta })).filter((a) => !a.caminho.startsWith(`specs/${f.id}/`));
-      corpo.replaceChildren(el("p", "hint", `Desde o commit base ${f.projetos.find((p) => p.pasta === pasta).base.slice(0, 8)} (commitado, alterado e novo; sem os documentos da feature).`));
+      corpo.replaceChildren(el("p", "hint", tf("Desde o commit base {hash} (commitado, alterado e novo; sem os documentos da feature).", { hash: f.projetos.find((p) => p.pasta === pasta).base.slice(0, 8) })));
       const lista = el("div");
       corpo.append(lista);
       listaArquivosIa(lista, arquivos, pasta, { diff: (caminho, revelar) => invoke("orq_diff", { id: f.id, pasta, caminho, revelar }), desfazer: null });
@@ -537,7 +537,7 @@ function abaDocumentosOrq(box, f) {
           markdownIa(corpo, arq.conteudo ?? "");
           visor.append(corpo);
         } catch {
-          visor.replaceChildren(el("p", "hint", `${d} ainda não existe em ${p.pasta}.`));
+          visor.replaceChildren(el("p", "hint", tf("{doc} ainda não existe em {pasta}.", { doc: d, pasta: p.pasta })));
         }
       }));
     }

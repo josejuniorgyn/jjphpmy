@@ -68,6 +68,13 @@ function pedirTexto(mensagem, inicial = "", multilinha = false) {
   });
 }
 
+/** Texto com valores: traduz o modelo ("Aprovar {fase} e seguir") e troca os {nomes}. */
+function tf(modelo, valores = {}) {
+  let s = t(modelo);
+  for (const [k, v] of Object.entries(valores)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
+
 function t(texto) {
   try {
     return (typeof dict !== "undefined" && dict[texto]) || texto;
