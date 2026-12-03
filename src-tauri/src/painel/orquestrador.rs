@@ -24,8 +24,12 @@ pub const FASES: [&str; 6] = ["contratos", "specs", "planos", "build", "review",
 /// Documentos que o JJPHPMY grava em `specs/{feature}/`.
 pub const DOCUMENTOS: [&str; 6] = ["feature.md", "contratos.md", "spec.md", "plano.md", "review.md", "sync.md"];
 const MAX_PROJETOS: usize = 8;
-/// CLI do orquestrador (os contratos leem vários projetos com --add-dir).
-pub const CLI: &str = "claude";
+/// CLIs que conduzem features: têm o modo planejar (fases de documentos) e
+/// modo de edição para o Build. Claude Code lê os outros projetos com
+/// --add-dir; o Codex, pelo sandbox read-only (lê o disco, não grava).
+pub const CLIS: [&str; 2] = ["claude", "codex"];
+/// Contexto sem CLI: só pastas, git e o estado (ler, gravar, diff, commit).
+const BASE: &str = "";
 const MAX_FATIAS: usize = 12;
 /// Diff mandado para a IA na Review.
 const DIFF_REVIEW_MAX: usize = 300 * 1024;
@@ -538,8 +542,8 @@ pub fn criar(nova: NovaFeature) -> Result<Feature, String> {
     if !nova.projetos.contains(&nova.principal) {
         return Err("O projeto principal precisa estar na lista.".into());
     }
-    if nova.cli != CLI {
-        return Err("Por enquanto o orquestrador usa o Claude Code (os contratos leem vários projetos).".into());
+    if !CLIS.contains(&nova.cli.as_str()) {
+        return Err("Escolha o Claude Code ou o Codex CLI: são as CLIs com modo planejar e modo de edição.".into());
     }
     if !["editar", "comandos"].contains(&nova.modo_build.as_str()) {
         return Err("Modo do Build inválido.".into());
@@ -548,6 +552,11 @@ pub fn criar(nova: NovaFeature) -> Result<Feature, String> {
         return Err("Confirme a criação da feature na tela.".into());
     }
     let ctx = contexto(&nova.cli)?;
+    let modos = ia_run::modos(&ctx.cfg, &nova.cli);
+    let modo = if nova.modo_build == "comandos" { Modo::Comandos } else { Modo::Editar };
+    if !modos.contains(&Modo::Planejar) || !modos.contains(&modo) {
+        return Err(format!("{} não tem o modo \"{}\" para o Build.", ctx.cli_nome, if modo == Modo::Comandos { "editar e rodar comandos" } else { "só editar" }));
+    }
     let _l = lock();
     if arquivo(&ctx.layout, &id).exists() {
         return Err(format!("Já existe uma feature \"{id}\". Use outro nome."));
@@ -725,7 +734,24 @@ fn aguardar(f: &mut Feature, aviso: Option<String>) {
 /// Começa o que der na feature e avança de fase quando cabe. Seguro chamar
 /// a qualquer momento (o fim de cada execução chama de novo).
 pub fn avancar(id: &str) {
-    let Ok(ctx) = contexto(CLI) else { return };
+    let Ok(base) = contexto(BASE) else { return };
+    let Ok(f) = carregar(&base.layout, id) else { return };
+    let ctx = match contexto(&f.cli) {
+        Ok(c) => c,
+        Err(e) => {
+            // A CLI da feature sumiu (desinstalada ou fora do PATH): pausa com o motivo.
+            if f.estado == "rodando" {
+                let _l = lock();
+                if let Ok(mut g) = carregar(&base.layout, id) {
+                    g.estado = "pausada".into();
+                    g.aviso = Some(format!("Pausada: {e}"));
+                    let _ = salvar(&base.layout, &g);
+                }
+                (base.mudou)();
+            }
+            return;
+        }
+    };
     let _ = passo(&ctx, id);
     (ctx.mudou)();
 }
@@ -733,7 +759,7 @@ pub fn avancar(id: &str) {
 /// Avança todas as features rodando (chamado quando uma execução termina e
 /// libera vaga no limite de execuções).
 pub fn avancar_todas() {
-    let Ok(ctx) = contexto(CLI) else { return };
+    let Ok(ctx) = contexto(BASE) else { return };
     for f in lista(&ctx.layout).into_iter().filter(|f| f.estado == "rodando") {
         avancar(&f.id);
     }
@@ -807,7 +833,12 @@ fn iniciar_tarefa(ctx: &Contexto, f: &mut Feature, prox: &Proxima) -> Result<boo
     let t = tarefa_mut(&mut p.clone(), &prox.chave).cloned().unwrap_or_default();
     let (orientacao, modo, extras, continuar) = match prox.chave.as_str() {
         "contratos" => {
-            let extras = f.projetos.iter().filter(|x| !x.principal).filter_map(|x| dir_projeto(&ctx.www, &x.pasta).ok()).collect();
+            // Claude: --add-dir dá acesso de leitura; Codex: o sandbox read-only já lê o disco.
+            let extras = if f.cli == "claude" {
+                f.projetos.iter().filter(|x| !x.principal).filter_map(|x| dir_projeto(&ctx.www, &x.pasta).ok()).collect()
+            } else {
+                vec![]
+            };
             (orientacao_contratos(f, &ctx.www, &t), Modo::Planejar, extras, false)
         }
         "specs" => (orientacao_spec(f, &p, &t), Modo::Planejar, vec![], false),
@@ -889,7 +920,7 @@ fn iniciar_tarefa(ctx: &Contexto, f: &mut Feature, prox: &Proxima) -> Result<boo
 
 /// Fim de uma execução: grava o documento da fase e segue.
 fn concluir(id: &str, pasta: &str, chave: &str, run_id: &str, status: &str, custo: Option<f64>, textos: Vec<String>) {
-    let ctx = match contexto(CLI) {
+    let ctx = match contexto(BASE) {
         Ok(c) => c,
         Err(e) => {
             // Sem contexto (CLI ou git não encontrados agora): a tarefa vira erro em vez de ficar "rodando".
@@ -1049,7 +1080,7 @@ fn sync(ctx: &Contexto, id: &str) -> Result<(), String> {
 /* ---------- Ações do usuário ---------- */
 
 fn com_feature<T>(id: &str, mudar: impl FnOnce(&Contexto, &mut Feature) -> Result<T, String>) -> Result<T, String> {
-    let ctx = contexto(CLI)?;
+    let ctx = contexto(BASE)?;
     let r = {
         let _l = lock();
         let mut f = carregar(&ctx.layout, id)?;
@@ -1244,7 +1275,7 @@ fn alteracoes(ctx: &Contexto, dir: &Path, f: &Feature, p: &ProjetoFeature) -> Re
 }
 
 pub fn alteracoes_projeto(id: &str, pasta: &str) -> Result<Vec<Mudanca>, String> {
-    let ctx = contexto(CLI)?;
+    let ctx = contexto(BASE)?;
     let f = carregar(&ctx.layout, id)?;
     let p = f.projetos.iter().find(|p| p.pasta == pasta).ok_or("Projeto não está na feature.")?;
     let dir = dir_projeto(&ctx.www, pasta)?;
@@ -1252,7 +1283,7 @@ pub fn alteracoes_projeto(id: &str, pasta: &str) -> Result<Vec<Mudanca>, String>
 }
 
 pub fn diff_projeto(id: &str, pasta: &str, caminho: &str, revelar: bool) -> Result<Diff, String> {
-    let ctx = contexto(CLI)?;
+    let ctx = contexto(BASE)?;
     let f = carregar(&ctx.layout, id)?;
     let p = f.projetos.iter().find(|p| p.pasta == pasta).ok_or("Projeto não está na feature.")?;
     let dir = dir_projeto(&ctx.www, pasta)?;
@@ -1272,7 +1303,7 @@ pub fn mensagem_proposta(f: &Feature, p: &ProjetoFeature) -> String {
 
 /// Lê a feature e o projeto (sem segurar o lock durante o git).
 fn projeto_para_entrega(id: &str, pasta: &str) -> Result<(Contexto, PathBuf, ProjetoFeature), String> {
-    let ctx = contexto(CLI)?;
+    let ctx = contexto(BASE)?;
     let f = carregar(&ctx.layout, id)?;
     let p = f.projetos.iter().find(|p| p.pasta == pasta).cloned().ok_or("Projeto não está na feature.")?;
     let dir = dir_projeto(&ctx.www, pasta)?;
@@ -1432,6 +1463,95 @@ mod tests {
         assert_eq!(proximas(&g), vec![Proxima { pasta: "b".into(), chave: "review".into() }]);
         assert_eq!(proxima_fase("planos"), Some("build"));
         assert_eq!(proxima_fase("sync"), None);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests_real_codex {
+    use super::*;
+    use std::process::Command;
+    use std::time::Instant;
+
+    fn g(git: &Path, dir: &Path, args: &[&str]) {
+        let out = Command::new(git).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args).current_dir(dir).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+
+    /// Feature com o Codex (CLI falsa no formato --json): Build só no modo comandos.
+    #[test]
+    #[ignore]
+    fn live_orquestrador_codex() {
+        let git = git::find(&crate::config::Config::load()).expect("git");
+        let base = std::env::temp_dir().join(format!("jjphpmy-orq-codex-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let www = base.join("www");
+        for p in ["meucliente_front", "meucliente_back"] {
+            let d = www.join(p);
+            fs::create_dir_all(&d).unwrap();
+            g(&git, &d, &["init", "-q", "-b", "main"]);
+            fs::write(d.join("index.php"), "<?php\n").unwrap();
+            g(&git, &d, &["add", "-A"]);
+            g(&git, &d, &["commit", "-qm", "inicial"]);
+        }
+        let fake = base.join("codex falso.cmd");
+        let ps1 = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/painel/ia/codex-falso.ps1");
+        fs::write(&fake, format!("@powershell -NoProfile -ExecutionPolicy Bypass -File \"{}\"\r\n", ps1.display())).unwrap();
+        let layout = Layout { base: base.join("jj") };
+        let mut cfg = Config::default();
+        cfg.settings.document_root = www.display().to_string();
+        let (git2, www2, fake2, base2) = (git.clone(), www.clone(), fake.clone(), base.clone());
+        configurar(Arc::new(move |cli| {
+            Ok(Contexto {
+                cfg: cfg.clone(),
+                layout: Layout { base: base2.join("jj") },
+                www: www2.clone(),
+                git: git2.clone(),
+                exe: fake2.clone(),
+                cli_nome: if cli.is_empty() { String::new() } else { "Codex falso".into() },
+                versao: None,
+                env: vec![],
+                avisar: Arc::new(|_| {}),
+                mudou: Arc::new(|| {}),
+            })
+        }));
+        let nova = |modo: &str| NovaFeature {
+            nome: "Teste Codex".into(),
+            pedido: "Criar o endpoint.".into(),
+            projetos: vec!["meucliente_front".into(), "meucliente_back".into()],
+            principal: "meucliente_back".into(),
+            cli: "codex".into(),
+            modo_build: modo.into(),
+            custo_max: None,
+            confirmado: true,
+        };
+        // O Codex não tem o modo "só editar" (o sandbox de escrita também roda comandos).
+        assert!(criar(nova("editar")).unwrap_err().contains("só editar"));
+        let id = criar(nova("comandos")).unwrap().id;
+        let esperar = |cond: &dyn Fn(&Feature) -> bool| {
+            let comeco = Instant::now();
+            loop {
+                let f = carregar(&layout, &id).unwrap();
+                if cond(&f) {
+                    return f;
+                }
+                assert!(comeco.elapsed() < Duration::from_secs(180), "{f:#?}");
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        };
+        for fase in ["contratos", "specs", "planos"] {
+            let f = esperar(&|f| f.estado == "aguardando" && f.fase == fase);
+            assert!(f.aviso.is_none(), "{:?}", f.aviso);
+            // Planos no modo comandos: aprovar exige confirmação.
+            if fase == "planos" {
+                assert!(aprovar(&id, false).unwrap_err().contains("Confirme"));
+            }
+            aprovar(&id, true).unwrap();
+        }
+        let f = esperar(&|f| f.estado == "concluida");
+        assert!(f.aviso.is_none(), "{:?}", f.aviso);
+        assert!(www.join("meucliente_front").join("feito-S2.txt").exists());
+        assert!(ler_doc(&www, "meucliente_front", &id, "contratos.md").unwrap().contains("PATCH"));
+        let _ = fs::remove_dir_all(&base);
     }
 }
 

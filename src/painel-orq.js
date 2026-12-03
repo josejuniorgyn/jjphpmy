@@ -76,8 +76,12 @@ async function renderOrq() {
 
 /* ---------- Nova feature ---------- */
 
-function formNovaFeature(box) {
+// CLIs que conduzem features (modo planejar + edição); as outras só abrem no terminal.
+const CLIS_ORQ = ["claude", "codex"];
+
+async function formNovaFeature(box) {
   box.querySelector(".orq-form")?.remove();
+  if (!IA.clis.length) await carregarIa(false);
   const form = el("div", "orq-form");
   const projetos = (PAINEL.dados?.projetos ?? []).filter((p) => !p.naoProjeto && p.git?.tem).sort((a, b) => a.pasta.localeCompare(b.pasta));
   const campo = (rotulo, input) => {
@@ -112,8 +116,36 @@ function formNovaFeature(box) {
     lista.append(l);
   }
   if (!projetos.length) lista.append(el("p", "hint", "Nenhum projeto com git no painel."));
+  // CLI: todas as instaladas; as que não conduzem features aparecem desativadas, com o motivo.
+  const cli = el("select");
+  const instaladas = IA.clis.filter((c) => c.instalada && c.modo !== "editor");
+  for (const c of instaladas) {
+    const pode = CLIS_ORQ.includes(c.id) && c.modos?.includes("planejar");
+    const o = new Option(pode ? c.nome : `${c.nome} — ${t("só no terminal (Abrir com IA)")}`, c.id);
+    o.disabled = !pode;
+    cli.append(o);
+  }
+  const primeira = instaladas.find((c) => CLIS_ORQ.includes(c.id) && c.modos?.includes("planejar"));
+  if (primeira) cli.value = lerPref("painel.orqCli", "") && instaladas.some((c) => c.id === lerPref("painel.orqCli", "") && CLIS_ORQ.includes(c.id)) ? lerPref("painel.orqCli", "") : primeira.id;
   const modo = el("select");
-  modo.append(new Option("Build pode editar arquivos", "editar"), new Option("Build pode editar e rodar comandos (testes)", "comandos"));
+  const notaCli = el("p", "hint");
+  const montarModos = () => {
+    const c = IA.clis.find((x) => x.id === cli.value);
+    const modos = c?.modos ?? [];
+    const atual = modo.value;
+    modo.replaceChildren();
+    if (modos.includes("editar")) modo.append(new Option("Build pode editar arquivos", "editar"));
+    if (modos.includes("comandos")) modo.append(new Option("Build pode editar e rodar comandos (testes)", "comandos"));
+    if ([...modo.options].some((o) => o.value === atual)) modo.value = atual;
+    notaCli.textContent = cli.value === "codex"
+      ? t("Codex CLI: o Build só tem o modo \"editar e rodar comandos\" (o sandbox de escrita do Codex também roda comandos), e o Codex não informa o custo, então o limite de custo não vale para ele.")
+      : t("Claude Code: os contratos leem os outros projetos pelo --add-dir.");
+  };
+  cli.addEventListener("change", () => {
+    gravarPref("painel.orqCli", cli.value);
+    montarModos();
+  });
+  montarModos();
   const custo = el("input");
   custo.type = "number";
   custo.min = "0";
@@ -125,12 +157,13 @@ function formNovaFeature(box) {
       pedido: pedido.value.trim(),
       projetos: marcados(),
       principal: principal.value,
-      cli: "claude",
+      cli: cli.value,
       modoBuild: modo.value,
       custoMax: custo.value ? Number(custo.value) : null,
       confirmado: false,
     };
     if (!nova.nome || !nova.pedido || !nova.projetos.length) return toast("Preencha o nome, o pedido e escolha os projetos.", true);
+    if (!nova.cli || !CLIS_ORQ.includes(nova.cli)) return toast("Instale o Claude Code ou o Codex CLI pela aba Pacotes (Inteligência artificial).", true);
     const avisos = [
       `O JJPHPMY vai criar e trocar para o branch feature/… em ${nova.projetos.length} projeto(s) (só com a pasta limpa).`,
       "As IAs leem os projetos e gravam os documentos em specs/{feature}/ de cada um.",
@@ -158,9 +191,11 @@ function formNovaFeature(box) {
     el("span", "orq-rotulo", "Projetos (com git e sem alterações pendentes)"),
     lista,
     campo("Projeto principal (onde os contratos são definidos)", principal),
+    campo("CLI de IA que conduz a feature", cli),
+    notaCli,
     campo("Modo do Build", modo),
     campo("Limite de custo (US$, opcional)", custo),
-    el("p", "hint", "CLI: Claude Code (os contratos leem vários projetos). O login é o seu, feito uma vez pelo \"Abrir com IA\"."),
+    el("p", "hint", primeira ? "O login na IA é o seu, feito uma vez pelo \"Abrir com IA\"." : "Nenhuma CLI que conduza features está instalada: instale o Claude Code ou o Codex CLI pela aba Pacotes (Inteligência artificial)."),
   );
   const acoes = el("div", "ia-linha");
   acoes.append(criar, cancelar);

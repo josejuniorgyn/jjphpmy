@@ -895,9 +895,14 @@ fn orq_configurar(app: &AppHandle) {
     painel::orquestrador::configurar(std::sync::Arc::new(move |cli: &str| {
         let (cfg, www) = painel_ctx(&app);
         let layout = Layout::system();
-        let d = painel::ia::clis(&cfg, &layout, false);
-        let info = d.clis.iter().find(|c| c.id == cli && c.instalada).ok_or_else(|| format!("{cli} não está instalado. Instale pela aba Pacotes."))?;
-        let exe = std::path::PathBuf::from(info.caminho.clone().unwrap_or_default());
+        // cli vazia: contexto base (pastas, git e estado), sem exigir CLI instalada.
+        let (exe, cli_nome, versao) = if cli.is_empty() {
+            (std::path::PathBuf::new(), String::new(), None)
+        } else {
+            let d = painel::ia::clis(&cfg, &layout, false);
+            let info = d.clis.iter().find(|c| c.id == cli && c.instalada).ok_or_else(|| format!("{cli} não está instalado. Instale pela aba Pacotes."))?;
+            (std::path::PathBuf::from(info.caminho.clone().unwrap_or_default()), info.nome.clone(), info.versao.clone())
+        };
         let git = painel::git::find(&cfg).ok_or("Git não encontrado. Instale pela aba Pacotes.")?;
         let h = app.clone();
         Ok(painel::orquestrador::Contexto {
@@ -907,8 +912,8 @@ fn orq_configurar(app: &AppHandle) {
             www,
             git,
             exe,
-            cli_nome: info.nome.clone(),
-            versao: info.versao.clone(),
+            cli_nome,
+            versao,
             avisar: ia_avisar(&app),
             mudou: std::sync::Arc::new(move || {
                 let _ = h.emit("orquestrador", ());
