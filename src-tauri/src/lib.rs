@@ -1187,7 +1187,10 @@ fn get_config(state: State<AppState>) -> Config {
 }
 
 #[tauri::command]
-fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> Result<(), String> {
+fn save_settings(app: AppHandle, state: State<AppState>, mut settings: Settings) -> Result<(), String> {
+    // Limites da IA (Configurações → Integração com IA).
+    settings.ia_max_execucoes = settings.ia_max_execucoes.clamp(1, 10);
+    settings.ia_timeout_min = settings.ia_timeout_min.clamp(1, 600);
     let autolaunch = app.autolaunch();
     if autolaunch.is_enabled().unwrap_or(false) != settings.start_with_windows {
         let res = if settings.start_with_windows { autolaunch.enable() } else { autolaunch.disable() };

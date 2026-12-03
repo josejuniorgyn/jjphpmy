@@ -88,7 +88,9 @@
 
         <fieldset>
           <legend>Integração com IA</legend>
-          <p class="hint">O botão "Abrir com IA" do Painel de Projetos abre a CLI de IA que você já instalou e configurou, no terminal, na pasta do projeto. O JJPHPMY não instala, não faz login e não guarda chaves de IA.</p>
+          <p class="hint">O botão "Abrir com IA" do Painel de Projetos abre a CLI de IA no terminal, na pasta do projeto; a aba IA e as Features rodam a IA em segundo plano. As CLIs podem ser instaladas pela aba Pacotes. O login é seu: o JJPHPMY não faz login nem guarda chaves de IA.</p>
+          <label>Execuções de IA ao mesmo tempo (no máximo 1 por projeto) <input type="number" name="iaMaxExecucoes" min="1" max="10"></label>
+          <label>Tempo-limite de cada execução <input type="number" name="iaTimeoutMin" min="1" max="600"> minutos</label>
           <ul id="ia-clis" class="ia-clis"></ul>
           <div class="inline-actions">
             <button id="btn-ia-detectar" class="secondary" type="button">Detectar novamente</button>
