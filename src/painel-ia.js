@@ -576,7 +576,6 @@ const LIMITACOES = [
   "Arquivos ignorados pelo .gitignore (como .env, vendor/ e node_modules/) ficam fora do ponto de restauração: mudanças neles não podem ser desfeitas pelo JJPHPMY.",
   "Projeto sem git: a aba IA funciona com confirmação, mas sem Desfazer. As Features exigem git e a pasta sem alterações pendentes.",
   "O aviso de \"arquivo alterado fora da IA\" é por melhor esforço e só vale no modo \"só editar\": no modo com comandos, um comando pode mudar arquivos sem aparecer como edição.",
-  "Quando uma IA termina, o aviso aparece na janela do JJPHPMY e no texto do ícone da bandeja; ainda não há notificação do Windows.",
   "O push usa o acesso ao remoto que o git do seu computador já tem (Credential Manager); o JJPHPMY não pede nem guarda senha. Se o push pedir login, faça pelo terminal.",
   "Filtros do próprio projeto no git (como o Git LFS) rodam no ponto de restauração e no Desfazer, como aconteceria no git normal.",
   "Depois de aprovar os planos, editar o plano.md não muda um Build que já começou.",

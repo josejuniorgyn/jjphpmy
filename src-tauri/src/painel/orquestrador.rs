@@ -812,12 +812,15 @@ fn passo(ctx: &Contexto, id: &str) -> Result<(), String> {
         }
         let (terminou, erros) = fase_terminou(&f);
         let mut continuar = false;
+        let mut notificar = None;
         if terminou {
             if !erros.is_empty() {
                 let aviso = format!("A fase {} terminou com erro: {}. Refaça os projetos com erro ou aprove para seguir mesmo assim.", f.fase, erros.join("; "));
                 aguardar(&mut f, Some(aviso));
+                notificar = Some(format!("Feature \"{}\": a fase {} terminou com erro. Confira no Monitor de IA.", f.nome, f.fase));
             } else if ["contratos", "specs", "planos"].contains(&f.fase.as_str()) {
                 aguardar(&mut f, None);
+                notificar = Some(format!("Feature \"{}\": {} prontos, esperando a sua aprovação.", f.nome, f.fase));
             } else if let Some(prox) = proxima_fase(&f.fase) {
                 entrar_na_fase(&mut f, prox);
                 continuar = true;
@@ -825,6 +828,9 @@ fn passo(ctx: &Contexto, id: &str) -> Result<(), String> {
         }
         salvar(&ctx.layout, &f)?;
         drop(l);
+        if let Some(texto) = notificar {
+            (ctx.avisar)(ia_run::Aviso::Feature { texto });
+        }
         if !continuar || iniciou && f.fase != "sync" {
             return Ok(());
         }
@@ -1086,7 +1092,14 @@ fn sync(ctx: &Contexto, id: &str) -> Result<(), String> {
     f.estado = "concluida".into();
     f.aguardando_desde = Some(super::now());
     f.aviso = (!pend.is_empty()).then(|| format!("Sync encontrou {} pendência(s): veja o sync.md. Commit e push continuam disponíveis.", pend.len()));
-    salvar(&ctx.layout, &f)
+    salvar(&ctx.layout, &f)?;
+    let texto = if pend.is_empty() {
+        format!("Feature \"{}\" concluída: confira e faça o commit e o push no Monitor de IA.", f.nome)
+    } else {
+        format!("Feature \"{}\" concluída com {} pendência(s): veja o sync.md.", f.nome, pend.len())
+    };
+    (ctx.avisar)(ia_run::Aviso::Feature { texto });
+    Ok(())
 }
 
 /* ---------- Ações do usuário ---------- */

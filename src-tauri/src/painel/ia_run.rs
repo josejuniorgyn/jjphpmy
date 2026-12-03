@@ -801,6 +801,8 @@ pub enum Aviso {
     /// Falta 1 minuto para o tempo-limite.
     QuaseTempo { pasta: String },
     Terminou { pasta: String, status: String, arquivos: usize },
+    /// Uma feature do orquestrador parou esperando o usuário ou terminou.
+    Feature { texto: String },
 }
 
 struct Estado {

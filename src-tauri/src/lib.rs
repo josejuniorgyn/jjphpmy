@@ -728,17 +728,31 @@ fn ia_avisar(app: &AppHandle) -> painel::ia_run::Avisar {
                     "tempo" => format!("IA encerrada em {pasta}: passou do tempo-limite."),
                     _ => format!("IA terminou com erro em {pasta}."),
                 };
-                let escondida = app
-                    .get_webview_window("main")
-                    .map(|w| !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false))
-                    .unwrap_or(true);
-                if escondida {
-                    tray::set_tooltip(&app, &format!("JJPHPMY - {msg}"));
-                }
+                notificar(&app, &msg);
                 toast(&app, &[msg]);
+            }
+            Aviso::Feature { texto } => {
+                notificar(&app, &texto);
+                toast(&app, &[texto]);
             }
         }
     })
+}
+
+/// Notificação do Windows quando a janela não está à vista (escondida na
+/// bandeja, minimizada ou atrás de outra janela); o texto da bandeja também muda.
+fn notificar(app: &AppHandle, msg: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let fora_de_vista = app
+        .get_webview_window("main")
+        .map(|w| !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false) || !w.is_focused().unwrap_or(false))
+        .unwrap_or(true);
+    if fora_de_vista {
+        tray::set_tooltip(app, &format!("JJPHPMY - {msg}"));
+        if let Err(e) = app.notification().builder().title("JJPHPMY").body(msg).show() {
+            eprintln!("[jjphpmy] notificação do Windows falhou: {e}");
+        }
+    }
 }
 
 /// Pasta do projeto validada pelo `resolver` (sem o prefixo \\?\).
@@ -1631,6 +1645,7 @@ pub fn run() {
         // single-instance antes do deep-link: um link com o app aberto vai para a janela existente.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_window(app, None)))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
