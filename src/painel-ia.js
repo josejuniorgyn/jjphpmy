@@ -567,6 +567,44 @@ async function reabrirExecucao(pasta, reg, saidaBox, resultado) {
   }
 }
 
+/* ---------- Limitações (botão no Monitor e nas Features) ---------- */
+
+const LIMITACOES = [
+  "Os pontos de restauração ficam numa pasta do JJPHPMY ligada ao caminho do projeto: se a pasta do projeto for renomeada ou movida, ou o histórico for reescrito (rebase, reset) e o git limpar os objetos antigos, o Desfazer das execuções antigas pode deixar de funcionar.",
+  "A aba IA e as Features rodam com o Claude Code e o Codex CLI. Gemini, Copilot, Kilo, OpenCode, Kimi, Kiro, Cursor CLI, Aider e as CLIs que você cadastrar abrem só no terminal (\"Abrir com IA\"): os modos delas (só leitura, só editar) ainda não foram conferidos para rodar em segundo plano com segurança.",
+  "Codex CLI: não tem o modo \"só editar\" (o sandbox de escrita dele também roda comandos) e não informa o custo, então o limite de custo não vale para ele.",
+  "Arquivos ignorados pelo .gitignore (como .env, vendor/ e node_modules/) ficam fora do ponto de restauração: mudanças neles não podem ser desfeitas pelo JJPHPMY.",
+  "Projeto sem git: a aba IA funciona com confirmação, mas sem Desfazer. As Features exigem git e a pasta sem alterações pendentes.",
+  "O aviso de \"arquivo alterado fora da IA\" é por melhor esforço e só vale no modo \"só editar\": no modo com comandos, um comando pode mudar arquivos sem aparecer como edição.",
+  "Quando uma IA termina, o aviso aparece na janela do JJPHPMY e no texto do ícone da bandeja; ainda não há notificação do Windows.",
+  "O push usa o acesso ao remoto que o git do seu computador já tem (Credential Manager); o JJPHPMY não pede nem guarda senha. Se o push pedir login, faça pelo terminal.",
+  "Filtros do próprio projeto no git (como o Git LFS) rodam no ponto de restauração e no Desfazer, como aconteceria no git normal.",
+  "Depois de aprovar os planos, editar o plano.md não muda um Build que já começou.",
+  "Por segurança, a IA só roda pelo aplicativo: a página web em http://localhost só mostra os projetos e leva ao aplicativo.",
+  "Custo e tokens são os que a própria CLI informa (preço de tabela); o custo real depende do seu plano na IA.",
+];
+
+/** Janela com as limitações que ainda existem (traduzidas pelo t()). */
+function abrirLimitacoes() {
+  const d = el("dialog", "pedir-texto limitacoes");
+  d.setAttribute("aria-label", t("Limitações da IA no JJPHPMY"));
+  d.append(el("h3", null, t("Limitações da IA no JJPHPMY")));
+  const ul = el("ul");
+  for (const x of LIMITACOES) ul.append(el("li", null, t(x)));
+  const acoes = el("div", "inline-actions");
+  const fechar = botao("Fechar", "primary", () => d.close());
+  fechar.autofocus = true; // foco no botão (não na lista, que ganhava moldura)
+  acoes.append(fechar);
+  d.append(ul, acoes);
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+}
+
+function botaoLimitacoes() {
+  return botao("Limitações", "link", abrirLimitacoes, "O que ainda não é possível ou tem cuidado especial");
+}
+
 /* ---------- Monitor de IA ---------- */
 
 function caixaMonitor() {
@@ -644,7 +682,9 @@ async function renderMonitor() {
   box.replaceChildren();
   const topo = el("div", "pp-topo");
   topo.append(botao("← Todos os projetos", "link", voltarDoMonitor));
-  topo.append(el("h2", null, "Monitor de IA"));
+  const titulo = el("div", "ia-det-cab");
+  titulo.append(el("h2", null, "Monitor de IA"), botaoLimitacoes());
+  topo.append(titulo);
   topo.append(el("p", "hint", "Execuções de IA em andamento e recentes, e as alterações ainda não commitadas dos projetos (inclusive feitas por uma IA aberta no terminal). Atualiza sozinho."));
   box.append(topo);
 

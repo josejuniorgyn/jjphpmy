@@ -510,3 +510,9 @@ dialog.pedir-texto::backdrop { background: rgba(0, 0, 0, .45); }
 dialog.pedir-texto p { margin: 0 0 8px; white-space: pre-wrap; }
 dialog.pedir-texto input, dialog.pedir-texto textarea { width: 100%; font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
 dialog.pedir-texto .inline-actions { margin-top: 10px; justify-content: flex-end; }
+
+/* Janela de limitações da IA */
+dialog.limitacoes { max-width: min(760px, 92vw); }
+dialog.limitacoes h3 { margin: 0 0 8px; }
+dialog.limitacoes ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; max-height: 65vh; overflow: auto; }
+.ia-det-cab .inline-actions button.secondary { margin-left: 0; }

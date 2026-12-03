@@ -742,6 +742,12 @@ fn aguardar(f: &mut Feature, aviso: Option<String>) {
 pub fn avancar(id: &str) {
     let Ok(base) = contexto(BASE) else { return };
     let Ok(f) = carregar(&base.layout, id) else { return };
+    // O Sync não roda IA: segue mesmo se a CLI tiver sumido.
+    if f.fase == "sync" {
+        let _ = passo(&base, id);
+        (base.mudou)();
+        return;
+    }
     let ctx = match contexto(&f.cli) {
         Ok(c) => c,
         Err(e) => {

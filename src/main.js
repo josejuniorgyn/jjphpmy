@@ -431,6 +431,10 @@ async function saveSettings(event) {
     else if (input.type === "number" || input.name === "backupIntervalHours") settings[input.name] = Number(input.value);
     else settings[input.name] = input.value.trim();
   }
+  // Limites da IA: inteiros na faixa aceita (o Rust também confere).
+  const faixa = (v, min, max, padrao) => (Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : padrao);
+  settings.iaMaxExecucoes = faixa(settings.iaMaxExecucoes, 1, 10, 3);
+  settings.iaTimeoutMin = faixa(settings.iaTimeoutMin, 1, 600, 30);
   if (!settings.hostnamePattern.includes("{name}")) {
     toast("O hostname precisa conter {name}.", true);
     return;

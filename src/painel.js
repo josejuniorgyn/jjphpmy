@@ -70,9 +70,8 @@ function pedirTexto(mensagem, inicial = "", multilinha = false) {
 
 /** Texto com valores: traduz o modelo ("Aprovar {fase} e seguir") e troca os {nomes}. */
 function tf(modelo, valores = {}) {
-  let s = t(modelo);
-  for (const [k, v] of Object.entries(valores)) s = s.split(`{${k}}`).join(String(v));
-  return s;
+  // Uma passada só: um valor que contenha "{n}" não é trocado de novo.
+  return t(modelo).replace(/\{(\w+)\}/g, (m, k) => (k in valores ? String(valores[k]) : m));
 }
 
 function t(texto) {

@@ -1014,7 +1014,10 @@ pub fn caminho_editado(acao: &str) -> Option<String> {
     if !["Editou", "Gravou", "Criou", "Apagou"].contains(&verbo) {
         return None;
     }
-    Some(resto.strip_suffix('`')?.replace('\\', "/").to_lowercase())
+    let c = resto.strip_suffix('`')?.replace('\\', "/").to_lowercase();
+    // "./src/a.php" e "src//a.php" são o mesmo arquivo que "src/a.php".
+    let partes: Vec<&str> = c.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
+    Some(partes.join("/"))
 }
 
 /// Arquivos alterados que a IA não disse que editou (o usuário, ou outro
@@ -1500,6 +1503,7 @@ mod tests {
     fn warns_about_files_changed_outside_the_ai() {
         assert_eq!(caminho_editado("Editou `src/A.php`").as_deref(), Some("src/a.php"));
         assert_eq!(caminho_editado("Criou `b ç.php`").as_deref(), Some("b ç.php"));
+        assert_eq!(caminho_editado("Editou `./src//A.php`").as_deref(), Some("src/a.php"));
         assert!(caminho_editado("Leu `a.php`").is_none());
         assert!(caminho_editado("Rodou `npm test`").is_none());
         let tocados: std::collections::HashSet<String> = ["src/a.php".to_string()].into();

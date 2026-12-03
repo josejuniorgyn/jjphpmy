@@ -50,7 +50,9 @@ async function renderOrq() {
   if (!$("#ia-mon-orq")) return;
   box.replaceChildren();
   const cab = el("div", "ia-det-cab");
-  cab.append(el("h3", null, "Features (orquestrador)"), botao("Nova feature", "secondary", () => formNovaFeature(box)));
+  const botoes = el("div", "inline-actions");
+  botoes.append(botaoLimitacoes(), botao("Nova feature", "secondary", () => formNovaFeature(box)));
+  cab.append(el("h3", null, "Features (orquestrador)"), botoes);
   box.append(cab);
   if (!ORQ.lista.length) {
     box.append(el("p", "hint", "Uma feature leva vários projetos pelas fases Contratos → Specs → Planos → Build → Review → Sync, com uma IA por projeto. Você aprova contratos, specs e planos, e o commit e o push de cada projeto no fim."));
