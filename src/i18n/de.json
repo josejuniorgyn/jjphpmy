@@ -471,6 +471,7 @@
   "Abrir no JJPHPMY": "In JJPHPMY öffnen",
   "Abrir a aba IA no JJPHPMY": "KI-Tab in JJPHPMY öffnen",
   "Abre este projeto no aplicativo JJPHPMY": "Öffnet dieses Projekt in der JJPHPMY-App",
+  "Mudaram durante a execução, mas a IA não os editou:": "Während des Laufs geändert, aber nicht von der KI bearbeitet:",
   "CLI de IA que conduz a feature": "KI-CLI, die das Feature steuert",
   "só no terminal (Abrir com IA)": "nur im Terminal (Mit KI öffnen)",
   "Codex CLI: o Build só tem o modo \"editar e rodar comandos\" (o sandbox de escrita do Codex também roda comandos), e o Codex não informa o custo, então o limite de custo não vale para ele.": "Codex CLI: Der Build hat nur den Modus „bearbeiten und Befehle ausführen“ (die Schreib-Sandbox von Codex führt auch Befehle aus), und Codex meldet keine Kosten, daher gilt das Kostenlimit nicht.",

@@ -881,7 +881,9 @@ function detalheExecucao(r) {
       if (r.custoUsd != null) item("Custo", `US$ ${r.custoUsd.toLocaleString(idioma(), { maximumFractionDigits: 4 })}`);
       if (r.tokens != null) item("Tokens", r.tokens.toLocaleString(idioma()));
       item("Ponto de restauração", r.depois ? "sim (dá para desfazer)" : r.antes ? "incompleto" : "não (só leitura ou sem git)");
-      conteudo.append(ficha, el("h4", null, "Orientação"), el("pre", "ia-orientacao-lida", r.orientacao));
+      conteudo.append(ficha);
+      if (r.fora?.length) conteudo.append(el("div", "pp-aviso", `${t("Mudaram durante a execução, mas a IA não os editou:")} ${r.fora.join(", ")}`));
+      conteudo.append(el("h4", null, "Orientação"), el("pre", "ia-orientacao-lida", r.orientacao));
       const acoes = el("div", "inline-actions");
       acoes.append(botao("Abrir na aba IA do projeto", "secondary", () => {
         fecharMonitor();

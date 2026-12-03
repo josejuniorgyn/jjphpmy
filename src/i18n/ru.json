@@ -471,6 +471,7 @@
   "Abrir no JJPHPMY": "Открыть в JJPHPMY",
   "Abrir a aba IA no JJPHPMY": "Открыть вкладку ИИ в JJPHPMY",
   "Abre este projeto no aplicativo JJPHPMY": "Открывает этот проект в приложении JJPHPMY",
+  "Mudaram durante a execução, mas a IA não os editou:": "Изменились во время запуска, но ИИ их не редактировал:",
   "CLI de IA que conduz a feature": "CLI ИИ, ведущий функцию",
   "só no terminal (Abrir com IA)": "только в терминале (Открыть с ИИ)",
   "Codex CLI: o Build só tem o modo \"editar e rodar comandos\" (o sandbox de escrita do Codex também roda comandos), e o Codex não informa o custo, então o limite de custo não vale para ele.": "Codex CLI: у Build есть только режим «редактировать и выполнять команды» (песочница записи Codex тоже выполняет команды), а Codex не сообщает стоимость, поэтому лимит стоимости на него не действует.",

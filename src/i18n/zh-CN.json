@@ -471,6 +471,7 @@
   "Abrir no JJPHPMY": "在 JJPHPMY 中打开",
   "Abrir a aba IA no JJPHPMY": "在 JJPHPMY 中打开 AI 选项卡",
   "Abre este projeto no aplicativo JJPHPMY": "在 JJPHPMY 应用中打开此项目",
+  "Mudaram durante a execução, mas a IA não os editou:": "运行期间发生了变化，但不是 AI 编辑的：",
   "CLI de IA que conduz a feature": "主导该功能的 AI CLI",
   "só no terminal (Abrir com IA)": "仅限终端（用 AI 打开）",
   "Codex CLI: o Build só tem o modo \"editar e rodar comandos\" (o sandbox de escrita do Codex também roda comandos), e o Codex não informa o custo, então o limite de custo não vale para ele.": "Codex CLI：Build 只有“编辑并运行命令”模式（Codex 的写入沙箱也会运行命令），并且 Codex 不报告费用，因此费用上限对它无效。",

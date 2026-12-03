@@ -637,6 +637,8 @@ pub struct Registro {
     pub custo_usd: Option<f64>,
     pub tokens: Option<u64>,
     pub arquivos: Vec<Registrado>,
+    /// Arquivos alterados que a IA não editou (aviso, modo "editar").
+    pub fora: Vec<String>,
     /// Árvores do ponto de restauração (sem git: vazias).
     pub antes: Option<String>,
     pub depois: Option<String>,
@@ -1002,6 +1004,27 @@ struct Resultado {
     custo_usd: Option<f64>,
     tokens: Option<u64>,
     falhou: bool,
+    /// Arquivos que a própria IA disse que editou, criou ou apagou.
+    tocados: std::collections::HashSet<String>,
+}
+
+/// Caminho de uma ação de edição ("Editou `src/a.php`"), em minúsculas.
+pub fn caminho_editado(acao: &str) -> Option<String> {
+    let (verbo, resto) = acao.split_once(" `")?;
+    if !["Editou", "Gravou", "Criou", "Apagou"].contains(&verbo) {
+        return None;
+    }
+    Some(resto.strip_suffix('`')?.replace('\\', "/").to_lowercase())
+}
+
+/// Arquivos alterados que a IA não disse que editou (o usuário, ou outro
+/// programa, pode ter mexido durante a execução). Sem sentido no modo
+/// "comandos", em que um comando muda arquivos sem aparecer como edição.
+pub fn alterados_fora(modo: Modo, arquivos: &[Mudanca], tocados: &std::collections::HashSet<String>) -> Vec<String> {
+    if modo != Modo::Editar {
+        return vec![];
+    }
+    arquivos.iter().filter(|m| !tocados.contains(&m.caminho.to_lowercase())).map(|m| m.caminho.clone()).collect()
 }
 
 /// Começa uma execução em segundo plano e devolve o `runId`.
@@ -1138,6 +1161,11 @@ pub fn iniciar(cfg: &Config, layout: &Layout, p: Pedido, confirmado: bool, avisa
                 res.custo_usd = l.custo_usd.or(res.custo_usd);
                 res.tokens = l.tokens.or(res.tokens);
                 res.falhou |= l.falhou;
+                for e in &l.eventos {
+                    if let Evento::Acao { texto } = e {
+                        res.tocados.extend(caminho_editado(texto));
+                    }
+                }
             }
             r1.push(l.eventos);
         }
@@ -1237,6 +1265,16 @@ pub fn iniciar(cfg: &Config, layout: &Layout, p: Pedido, confirmado: bool, avisa
                 Err(e) => run.push(vec![Evento::Erro { texto: e }]),
             }
         }
+        // Aviso (melhor esforço): mudou algo que a IA não editou?
+        let fora = alterados_fora(modo, &arquivos, &res.tocados);
+        if !fora.is_empty() {
+            run.push(vec![Evento::Aviso {
+                texto: format!(
+                    "Estes arquivos mudaram durante a execução, mas a IA não os editou (talvez você ou outro programa): {}. Confira antes de desfazer: o Desfazer volta a versão de antes da execução.",
+                    fora.join(", ")
+                ),
+            }]);
+        }
         let duracao_ms = comeco.elapsed().as_millis() as u64;
         let reg = Registro {
             run_id: run.id.clone(),
@@ -1253,6 +1291,7 @@ pub fn iniciar(cfg: &Config, layout: &Layout, p: Pedido, confirmado: bool, avisa
             custo_usd: res.custo_usd,
             tokens: res.tokens,
             arquivos: arquivos.iter().map(|m| Registrado { status: m.status.clone(), caminho: m.caminho.clone() }).collect(),
+            fora,
             antes: antes.clone(),
             depois,
         };
@@ -1455,6 +1494,19 @@ mod tests {
         assert_eq!(modelos_salvos(&layout), m);
         assert!(salvar_modelos(&layout, &[Modelo { nome: " ".into(), texto: "x".into() }]).is_err());
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn warns_about_files_changed_outside_the_ai() {
+        assert_eq!(caminho_editado("Editou `src/A.php`").as_deref(), Some("src/a.php"));
+        assert_eq!(caminho_editado("Criou `b ç.php`").as_deref(), Some("b ç.php"));
+        assert!(caminho_editado("Leu `a.php`").is_none());
+        assert!(caminho_editado("Rodou `npm test`").is_none());
+        let tocados: std::collections::HashSet<String> = ["src/a.php".to_string()].into();
+        let m = |c: &str| Mudanca { status: "M".into(), caminho: c.into(), antigo: None };
+        let arquivos = vec![m("src/A.php"), m("README.md")];
+        assert_eq!(alterados_fora(Modo::Editar, &arquivos, &tocados), vec!["README.md"]);
+        assert!(alterados_fora(Modo::Comandos, &arquivos, &tocados).is_empty());
     }
 
     #[test]
