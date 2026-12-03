@@ -471,6 +471,10 @@
   "Abrir no JJPHPMY": "Open in JJPHPMY",
   "Abrir a aba IA no JJPHPMY": "Open the AI tab in JJPHPMY",
   "Abre este projeto no aplicativo JJPHPMY": "Opens this project in the JJPHPMY app",
+  "Atualizações": "Updates",
+  "Atualização automática ligada.": "Automatic update turned on.",
+  "Atualização automática desligada.": "Automatic update turned off.",
+  "Com a opção ligada, o JJPHPMY avisa ao abrir quando há versão nova no GitHub (assinada). Instalar fica com você: a instalação para os serviços.": "With this option on, JJPHPMY tells you on startup when there is a new (signed) version on GitHub. Installing is up to you: the installation stops the services.",
   "Aba IA: orientação, diff lado a lado e Desfazer": "AI tab: instructions, side-by-side diff and Undo",
   "Monitor de IA e features em vários projetos": "AI Monitor and features across projects",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "Contracts, specs, plans, build and review, with commit and push approved by you"

@@ -1672,7 +1672,7 @@ pub fn run() {
                     tauri::async_runtime::spawn(async move {
                         if let Ok(msg) = check_update(h.clone(), false).await {
                             if msg.contains("disponível.") && !msg.starts_with("Nenhuma") {
-                                toast(&h, &[format!("{msg} Use \"Verificar atualização agora\" em Configurações.")]);
+                                toast(&h, &[format!("{msg} Use \"Verificar atualização agora\" na aba Sobre.")]);
                             }
                         }
                     });

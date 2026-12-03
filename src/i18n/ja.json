@@ -471,6 +471,10 @@
   "Abrir no JJPHPMY": "JJPHPMY で開く",
   "Abrir a aba IA no JJPHPMY": "JJPHPMY で AI タブを開く",
   "Abre este projeto no aplicativo JJPHPMY": "このプロジェクトを JJPHPMY アプリで開きます",
+  "Atualizações": "アップデート",
+  "Atualização automática ligada.": "自動アップデートをオンにしました。",
+  "Atualização automática desligada.": "自動アップデートをオフにしました。",
+  "Com a opção ligada, o JJPHPMY avisa ao abrir quando há versão nova no GitHub (assinada). Instalar fica com você: a instalação para os serviços.": "オンにすると、GitHub に新しい（署名済み）バージョンがあるとき起動時に通知します。インストールするかはあなたが決めます。インストールするとサービスは停止します。",
   "Aba IA: orientação, diff lado a lado e Desfazer": "AI タブ：指示、左右比較の diff と元に戻す",
   "Monitor de IA e features em vários projetos": "AI モニターと複数プロジェクトの機能",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "契約・specs・計画・build・review、コミットとプッシュはあなたが承認"

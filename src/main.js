@@ -405,6 +405,21 @@ function fillSettings() {
     else input.value = String(value ?? "");
   }
   $("#xdebug").checked = Boolean(config.settings.xdebug);
+  $("#auto-update").checked = Boolean(config.settings.autoUpdate);
+}
+
+/** Aba Sobre: "Atualização automática" grava sozinha (fica fora do formulário de Configurações). */
+async function saveAutoUpdate(e) {
+  const box = e.currentTarget;
+  const settings = { ...config.settings, autoUpdate: box.checked };
+  try {
+    await invoke("save_settings", { settings });
+    config.settings = settings;
+    toast(box.checked ? "Atualização automática ligada." : "Atualização automática desligada.");
+  } catch (err) {
+    box.checked = !box.checked;
+    toast(err, true);
+  }
 }
 
 async function saveSettings(event) {
@@ -1027,6 +1042,7 @@ async function init() {
     log.scrollTop = log.scrollHeight;
   });
   $("#btn-import").addEventListener("click", (e) => importLaragon(e.currentTarget));
+  $("#auto-update").addEventListener("change", saveAutoUpdate);
   $("#btn-update").addEventListener("click", async (e) => {
     const b = e.currentTarget;
     b.disabled = true;

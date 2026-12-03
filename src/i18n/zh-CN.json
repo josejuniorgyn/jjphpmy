@@ -471,6 +471,10 @@
   "Abrir no JJPHPMY": "在 JJPHPMY 中打开",
   "Abrir a aba IA no JJPHPMY": "在 JJPHPMY 中打开 AI 选项卡",
   "Abre este projeto no aplicativo JJPHPMY": "在 JJPHPMY 应用中打开此项目",
+  "Atualizações": "更新",
+  "Atualização automática ligada.": "已开启自动更新。",
+  "Atualização automática desligada.": "已关闭自动更新。",
+  "Com a opção ligada, o JJPHPMY avisa ao abrir quando há versão nova no GitHub (assinada). Instalar fica com você: a instalação para os serviços.": "开启后，JJPHPMY 启动时若 GitHub 上有新的（已签名）版本会提醒你。是否安装由你决定：安装会停止各项服务。",
   "Aba IA: orientação, diff lado a lado e Desfazer": "AI 选项卡：指示、并排 diff 和撤销",
   "Monitor de IA e features em vários projetos": "AI 监视器和跨项目功能",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "契约、specs、计划、build 和 review，提交和推送由你批准"

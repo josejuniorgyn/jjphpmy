@@ -133,10 +133,6 @@
             <button id="btn-backup-folder" class="link" type="button">Abrir pasta de backup</button>
             <span id="backup-info" class="hint"></span>
           </div>
-          <label class="check"><input type="checkbox" name="autoUpdate"> Atualização automática</label>
-          <div class="inline-actions">
-            <button id="btn-update" class="secondary" type="button">Verificar atualização agora</button>
-          </div>
         </fieldset>
 
         <div class="actions"><button type="submit" class="primary">Salvar</button></div>
@@ -232,6 +228,16 @@
         <p><strong>Licença:</strong> GPL-3.0 (software livre e de código aberto) ·
           <a href="#" id="repo-link">github.com/josejuniorgyn/jjphpmy</a></p>
         <p class="hint">Bibliotecas de terceiros do Painel de Projetos: marked (MIT), DOMPurify (Apache-2.0), highlight.js (BSD-3-Clause) e Chart.js (MIT). Detalhes em THIRD-PARTY-NOTICES.md, no repositório.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Atualizações</legend>
+        <!-- Fora do formulário de Configurações: grava ao marcar/desmarcar. -->
+        <label class="check"><input type="checkbox" id="auto-update"> Atualização automática</label>
+        <p class="hint">Com a opção ligada, o JJPHPMY avisa ao abrir quando há versão nova no GitHub (assinada). Instalar fica com você: a instalação para os serviços.</p>
+        <div class="inline-actions">
+          <button id="btn-update" class="secondary" type="button">Verificar atualização agora</button>
+        </div>
       </fieldset>
 
       <fieldset>

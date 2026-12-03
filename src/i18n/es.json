@@ -471,6 +471,10 @@
   "Abrir no JJPHPMY": "Abrir en JJPHPMY",
   "Abrir a aba IA no JJPHPMY": "Abrir la pestaña IA en JJPHPMY",
   "Abre este projeto no aplicativo JJPHPMY": "Abre este proyecto en la aplicación JJPHPMY",
+  "Atualizações": "Actualizaciones",
+  "Atualização automática ligada.": "Actualización automática activada.",
+  "Atualização automática desligada.": "Actualización automática desactivada.",
+  "Com a opção ligada, o JJPHPMY avisa ao abrir quando há versão nova no GitHub (assinada). Instalar fica com você: a instalação para os serviços.": "Con la opción activada, JJPHPMY avisa al abrir cuando hay una versión nueva en GitHub (firmada). Instalar queda en tus manos: la instalación detiene los servicios.",
   "Aba IA: orientação, diff lado a lado e Desfazer": "Pestaña IA: instrucciones, diff lado a lado y Deshacer",
   "Monitor de IA e features em vários projetos": "Monitor de IA y features en varios proyectos",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "Contratos, specs, planes, build y review, con commit y push aprobados por ti"

@@ -471,6 +471,10 @@
   "Abrir no JJPHPMY": "In JJPHPMY öffnen",
   "Abrir a aba IA no JJPHPMY": "KI-Tab in JJPHPMY öffnen",
   "Abre este projeto no aplicativo JJPHPMY": "Öffnet dieses Projekt in der JJPHPMY-App",
+  "Atualizações": "Updates",
+  "Atualização automática ligada.": "Automatische Aktualisierung eingeschaltet.",
+  "Atualização automática desligada.": "Automatische Aktualisierung ausgeschaltet.",
+  "Com a opção ligada, o JJPHPMY avisa ao abrir quando há versão nova no GitHub (assinada). Instalar fica com você: a instalação para os serviços.": "Mit dieser Option meldet JJPHPMY beim Start, wenn auf GitHub eine neue (signierte) Version vorliegt. Die Installation liegt bei Ihnen: Sie stoppt die Dienste.",
   "Aba IA: orientação, diff lado a lado e Desfazer": "KI-Tab: Anweisungen, Diff nebeneinander und Rückgängig",
   "Monitor de IA e features em vários projetos": "KI-Monitor und Features über mehrere Projekte",
   "Contratos, specs, planos, build e review, com commit e push aprovados por você": "Verträge, Specs, Pläne, Build und Review, mit Commit und Push von Ihnen genehmigt"
