@@ -66,7 +66,9 @@ As CLIs e o login são seus: o JJPHPMY instala pela aba Pacotes (se você quiser
 
 - **Aba IA em cada projeto:** escolha a IA (Claude Code ou Codex) e o modo (**planejar / somente leitura**, **pode editar arquivos** ou **pode editar e rodar comandos**, este com confirmação), escreva a orientação e acompanhe a resposta ao vivo. No fim aparecem os arquivos alterados, com diff **lado a lado** ou na mesma coluna e **Desfazer** (tudo ou arquivo por arquivo), sem nunca fazer commit. Também tem histórico, modelos de orientação e "continuar a conversa".
 - **Monitor de IA:** as execuções em andamento e recentes de todos os projetos, as alterações ainda não commitadas (mesmo de uma IA aberta no terminal) e os projetos que estão no mesmo branch de feature.
-- **Orquestrador (features em vários projetos):** descreva uma feature, escolha os projetos (por exemplo `meucliente_api` e `meucliente_bff`) e o JJPHPMY conduz uma IA por projeto pelas fases **Contratos → Specs → Planos → Build → Review → Sync**, com barra de fases, tempos e custo. Você aprova contratos, specs e planos; o Build trabalha em fatias pequenas; a Review aponta os problemas e o **Corrigir com IA** resolve. No fim, **commit e push** são propostos para cada projeto e só acontecem com o seu clique. Os documentos ficam em `specs/{feature}/` de cada projeto, e o JJPHPMY cria o branch `feature/{nome}` (só com a pasta limpa).
+- **Orquestrador (features em vários projetos):** descreva uma feature, escolha os projetos (por exemplo `meucliente_api` e `meucliente_bff`) e a IA (**Claude Code** ou **Codex CLI**), e o JJPHPMY conduz uma IA por projeto pelas fases **Contratos → Specs → Planos → Build → Review → Sync**, com barra de fases, tempos e custo. Você aprova contratos, specs e planos; o Build trabalha em fatias pequenas; a Review aponta os problemas e o **Corrigir com IA** resolve. No fim, **commit e push** são propostos para cada projeto e só acontecem com o seu clique. Os documentos ficam em `specs/{feature}/` de cada projeto, e o JJPHPMY cria o branch `feature/{nome}` (só com a pasta limpa).
+- **Notificação do Windows** quando uma IA termina ou uma feature espera a sua aprovação (com a janela minimizada ou na bandeja).
+- **Desfazer seguro:** o ponto de restauração fica numa pasta do JJPHPMY, fora do `.git` do projeto, então o `git gc` não o apaga. O botão **Limitações** (no Monitor de IA) lista o que ainda tem cuidado especial.
 
 ### 🚀 Novo projeto com um clique
 Escolha um modelo, digite o nome e pronto: o projeto é criado em `www` e já abre em `http://nome.test`.
@@ -126,7 +128,7 @@ Todas as versões instaladas em `C:\jjphpmy\bin`, lado a lado. Marque qual vers�
 ![Aba Instalados](assets/screenshots/instalados.png)
 
 ### Configurações
-Iniciar com o Windows, idioma da interface (português, inglês, espanhol, francês, alemão, italiano, chinês, japonês e russo), pastas de sites e de dados, editor de configuração, PATH do Windows, hosts virtuais `{nome}.test`, backup automático e atualização automática.
+Iniciar com o Windows, idioma da interface (português, inglês, espanhol, francês, alemão, italiano, chinês, japonês e russo), pastas de sites e de dados, editor de configuração, PATH do Windows, hosts virtuais `{nome}.test`, backup automático e integração com IA.
 
 ![Aba Configurações](assets/screenshots/configuracoes.png)
 
@@ -140,6 +142,18 @@ Todos os projetos de `www` em cards ou em lista, com totais, gráfico de commits
 
 ![Aba Painel de Projetos](assets/screenshots/painel.png)
 
+### Monitor de IA
+
+As execuções de IA em andamento (com o que a IA está fazendo agora), as features do orquestrador, os projetos com alterações não commitadas e as execuções recentes, numa tela só. *(Print com dados de exemplo.)*
+
+![Monitor de IA](assets/screenshots/monitor-ia.png)
+
+### Features (orquestrador)
+
+Uma feature em vários projetos: as fases (contratos, specs, planos, build, review e sync) com o tempo de cada uma, o custo, as fatias do build por projeto e as abas de alterações, eventos e documentos. *(Print com dados de exemplo.)*
+
+![Features do orquestrador](assets/screenshots/features.png)
+
 ### Novo Projeto
 Crie um projeto novo com um clique: Laravel + Vue, React ou Livewire, Laravel, Symfony, Vite + Vue, React ou Svelte, ou PHP puro. A saída do Composer e do npm aparece na tela, e o site `{nome}.test` fica pronto no final.
 
@@ -151,7 +165,7 @@ Traga os sites e os bancos de dados do **Laragon** ou do **XAMPP**. O JJPHPMY pr
 ![Aba Importar](assets/screenshots/importar.png)
 
 ### Sobre
-Versão, autor, licença e link do repositório. Em **Recursos e Funcionalidades**, um resumo do que o JJPHPMY faz, em cartões. Em **Contribua com o projeto**, escolha um valor de R$ 20 a R$ 100 para gerar o QR Code PIX ou o código "copia e cola".
+Versão, autor, licença, link do repositório e atualização automática (com o botão **Verificar atualização agora**). Em **Recursos e Funcionalidades**, um resumo do que o JJPHPMY faz, em cartões. Em **Contribua com o projeto**, escolha um valor de R$ 20 a R$ 100 para gerar o QR Code PIX ou o código "copia e cola".
 
 ![Aba Sobre](assets/screenshots/sobre-v0.4.0.png)
 
