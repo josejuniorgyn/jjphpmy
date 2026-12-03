@@ -384,9 +384,65 @@ pub fn parse_linha(formato: Formato, dir: &Path, linha: &str) -> Linha {
 
 /// Árvore com o estado atual da pasta (alterações não commitadas e arquivos
 /// novos, respeitando o .gitignore), sem tocar no índice real nem nos arquivos.
+/// Pasta onde o JJPHPMY guarda os objetos dos pontos de restauração
+/// (`data\painel\ia\objetos`). Definida pelo app ao abrir; sem ela, os objetos
+/// vão para o `.git` do projeto (como até a 0.7.0).
+fn base_objetos() -> &'static Mutex<Option<PathBuf>> {
+    static B: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+    B.get_or_init(Default::default)
+}
+
+pub fn definir_objetos(base: PathBuf) {
+    *base_objetos().lock().unwrap_or_else(|e| e.into_inner()) = Some(base);
+}
+
+/// (pasta de objetos do JJPHPMY para este repositório, `.git/objects` dele).
+/// Assim o `git gc` do projeto não apaga os pontos de restauração e o `.git`
+/// do projeto nem é tocado. `None`: sem base, repositório sem `.git` comum
+/// (worktree, submódulo) ou caminho com `;` (separador do Windows).
+fn objetos_de(dir: &Path) -> Option<(PathBuf, PathBuf)> {
+    use sha2::{Digest, Sha256};
+    let base = base_objetos().lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    let do_repo = dir.join(".git").join("objects");
+    if !do_repo.is_dir() {
+        return None;
+    }
+    let chave = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf()).to_string_lossy().to_lowercase();
+    let nome: String = format!("{:x}", Sha256::digest(chave.as_bytes())).chars().take(16).collect();
+    let nossos = base.join(nome);
+    let ok = |p: &Path| !p.to_string_lossy().contains(';');
+    if !ok(&nossos) || !ok(&do_repo) || fs::create_dir_all(&nossos).is_err() {
+        return None;
+    }
+    Some((nossos, do_repo))
+}
+
+/// Variáveis para ler os objetos do JJPHPMY junto com os do projeto.
+pub fn env_leitura(dir: &Path) -> Vec<(&'static str, std::ffi::OsString)> {
+    objetos_de(dir).map(|(nossos, _)| vec![("GIT_ALTERNATE_OBJECT_DIRECTORIES", nossos.into_os_string())]).unwrap_or_default()
+}
+
+/// Variáveis para gravar objetos novos na pasta do JJPHPMY (lendo os do projeto).
+fn env_escrita(dir: &Path) -> Vec<(&'static str, std::ffi::OsString)> {
+    objetos_de(dir)
+        .map(|(nossos, do_repo)| vec![("GIT_OBJECT_DIRECTORY", nossos.into_os_string()), ("GIT_ALTERNATE_OBJECT_DIRECTORIES", do_repo.into_os_string())])
+        .unwrap_or_default()
+}
+
+/// Roda o git com as variáveis dadas; erro se o código não for 0.
+fn git_env(git_exe: &Path, dir: &Path, args: &[&str], env: &[(&'static str, std::ffi::OsString)]) -> Result<String, String> {
+    let e: Vec<(&str, &std::ffi::OsStr)> = env.iter().map(|(k, v)| (*k, v.as_os_str())).collect();
+    match git::run_with(git_exe, dir, args, &e, None, GIT_SNAPSHOT)? {
+        (0, out) => Ok(out),
+        (c, _) => Err(format!("git {} terminou com código {c}.", args.first().unwrap_or(&""))),
+    }
+}
+
 pub fn snapshot(git_exe: &Path, dir: &Path, indice: &Path) -> Result<String, String> {
     let _ = fs::remove_file(indice);
-    let env = [("GIT_INDEX_FILE", indice.as_os_str())];
+    let mut env_dono = vec![("GIT_INDEX_FILE", indice.as_os_str().to_os_string())];
+    env_dono.extend(env_escrita(dir));
+    let env: Vec<(&str, &std::ffi::OsStr)> = env_dono.iter().map(|(k, v)| (*k, v.as_os_str())).collect();
     let roda = |args: &[&str]| -> Result<String, String> {
         match git::run_with(git_exe, dir, args, &env, None, GIT_SNAPSHOT)? {
             (0, out) => Ok(out),
@@ -420,7 +476,7 @@ pub fn parse_name_status_z(text: &str) -> Vec<Mudanca> {
 pub fn mudancas(git_exe: &Path, dir: &Path, antes: &str, depois: &str) -> Result<Vec<Mudanca>, String> {
     git::valid_hash(antes)?;
     git::valid_hash(depois)?;
-    let out = git::run(git_exe, dir, &["diff-tree", "-r", "-z", "--name-status", "--no-renames", antes, depois])?;
+    let out = git_env(git_exe, dir, &["diff-tree", "-r", "-z", "--name-status", "--no-renames", antes, depois], &env_leitura(dir))?;
     Ok(parse_name_status_z(&out))
 }
 
@@ -433,10 +489,11 @@ pub fn diff(git_exe: &Path, dir: &Path, antes: &str, depois: &str, caminho: &str
     if !mudancas(git_exe, dir, antes, depois)?.iter().any(|m| m.caminho == rel) {
         return Err(format!("{rel} não foi alterado nesta execução."));
     }
-    let out = git::run(
+    let out = git_env(
         git_exe,
         dir,
         &["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", antes, depois, "--", &rel],
+        &env_leitura(dir),
     )?;
     Ok(git::mascarar_diff(&rel, out, revelar))
 }
@@ -447,7 +504,7 @@ fn igual_a(git_exe: &Path, dir: &Path, arvore: &str, caminho: &str) -> bool {
     let Ok(rel) = super::valid_rel(caminho) else { return false };
     let existe = dir.join(rel.replace('/', "\\")).is_file();
     let alvo = format!("{arvore}:{rel}");
-    match git::run_any(git_exe, dir, &["rev-parse", "--verify", "--quiet", &alvo]) {
+    match git_env(git_exe, dir, &["rev-parse", "--verify", "--quiet", &alvo], &env_leitura(dir)).map(|b| (0, b)) {
         Ok((0, blob)) => {
             existe && matches!(git::run_any(git_exe, dir, &["hash-object", "--", &rel]), Ok((0, h)) if h.trim() == blob.trim())
         }
@@ -544,7 +601,9 @@ pub fn desfazer(git_exe: &Path, dir: &Path, antes: &str, depois: &str, caminhos:
         }
         let fonte = format!("--source={antes}");
         let args = ["--literal-pathspecs", "restore", &fonte, "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"];
-        match git::run_with(git_exe, dir, &args, &[], Some(lista), GIT_SNAPSHOT) {
+        let env_l = env_leitura(dir);
+        let env_r: Vec<(&str, &std::ffi::OsStr)> = env_l.iter().map(|(k, v)| (*k, v.as_os_str())).collect();
+        match git::run_with(git_exe, dir, &args, &env_r, Some(lista), GIT_SNAPSHOT) {
             Ok((0, _)) => feitos.extend(restaurar),
             Ok((c, _)) => erros.push(format!("git restore terminou com código {c} ({} arquivo(s) não voltaram)", restaurar.len())),
             Err(e) => erros.push(e),
@@ -1438,7 +1497,12 @@ mod tests {
         let indice_antes = g(&git, &dir, &["diff", "--cached", "--name-status"]);
 
         let idx = dir.parent().unwrap().join(format!("jjphpmy-ia-idx-{}", std::process::id()));
+        // Objetos do ponto de restauração fora do .git do projeto (o git gc não os apaga).
+        let objetos = dir.parent().unwrap().join(format!("jjphpmy-ia-obj-{}", std::process::id()));
+        definir_objetos(objetos.clone());
         let antes = snapshot(&git, &dir, &idx).unwrap();
+        let sem_alternativos = Command::new(&git).args(["cat-file", "-e", &antes]).current_dir(&dir).output().unwrap();
+        assert!(!sem_alternativos.status.success(), "a árvore não deveria estar no .git do projeto");
         // A "IA": edita a, apaga b, cria c (numa subpasta) e mexe no .env (ignorado).
         fs::write(dir.join("a.php"), "a da IA\n").unwrap();
         fs::remove_file(dir.join("b.php")).unwrap();
@@ -1472,7 +1536,11 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.join("d.php")).unwrap(), "d do usuario\n");
         assert_eq!(fs::read_to_string(dir.join(".env")).unwrap(), "SENHA=2\n");
         assert_eq!(g(&git, &dir, &["diff", "--cached", "--name-status"]), indice_antes);
+        // O git gc do projeto não afeta os pontos de restauração.
+        g(&git, &dir, &["gc", "--prune=now", "--quiet"]);
+        assert_eq!(mudancas(&git, &dir, &antes, &depois).unwrap().len(), 3);
         let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&objetos);
     }
 
     fn cfg_falsa(id: &str, exe: &Path) -> Config {

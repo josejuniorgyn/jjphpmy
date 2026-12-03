@@ -516,7 +516,13 @@ fn arvore_atual(ctx: &Contexto, dir: &Path, id: &str) -> Result<String, String> 
 /// Diff do projeto desde o commit base (para a Review e o Monitor).
 fn diff_desde_base(ctx: &Contexto, dir: &Path, f: &Feature, p: &ProjetoFeature) -> Result<String, String> {
     let atual = arvore_atual(ctx, dir, &f.id)?;
-    let mut d = g(&ctx.git, dir, &["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", &p.base, &atual, "--", ".", &format!(":(exclude)specs/{}", f.id)])?;
+    let excluir = format!(":(exclude)specs/{}", f.id);
+    let env_l = ia_run::env_leitura(dir);
+    let env_r: Vec<(&str, &std::ffi::OsStr)> = env_l.iter().map(|(k, v)| (*k, v.as_os_str())).collect();
+    let mut d = match git::run_with(&ctx.git, dir, &["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", &p.base, &atual, "--", ".", &excluir], &env_r, None, Duration::from_secs(60))? {
+        (0, out) => out,
+        (c, _) => return Err(format!("git diff terminou com código {c}.")),
+    };
     if d.len() > DIFF_REVIEW_MAX {
         let mut corte = DIFF_REVIEW_MAX;
         while !d.is_char_boundary(corte) {

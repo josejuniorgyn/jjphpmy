@@ -1658,6 +1658,8 @@ pub fn run() {
             }
             // Orquestrador de IA: contexto para rodar as CLIs e features interrompidas ficam pausadas.
             orq_configurar(app.handle());
+            // Pontos de restauração da IA fora do .git dos projetos (o git gc não os apaga).
+            painel::ia_run::definir_objetos(Layout::system().dir(&["data", "painel", "ia", "objetos"]));
             painel::orquestrador::recuperar(&Layout::system());
             // Features rodando sem execução viva (esperando vaga) seguem sozinhas.
             std::thread::spawn(painel::orquestrador::avancar_todas);
