@@ -19,10 +19,13 @@ use std::time::{Duration, Instant};
 
 /// Ordem de início (bancos antes dos servidores web); a parada é na ordem inversa.
 pub const ORDER: &[&str] =
-    &["mysql", "mariadb", "postgresql", "mongodb", "opensearch", "elasticsearch", "redis", "memcached", "mailpit", "php-cgi", "apache", "nginx"];
+    &["mysql", "mariadb", "postgresql", "mongodb", "opensearch", "elasticsearch", "redis", "memcached", "mailpit", "ollama", "php-cgi", "apache", "nginx"];
 
 /// Porta da interface web do Mailpit (a SMTP é a configurada na tela).
 pub const MAILPIT_WEB_PORT: u16 = 8025;
+
+/// Contexto dos modelos do Ollama (tokens), o mínimo pedido para agentes.
+pub const OLLAMA_CONTEXTO: u32 = 65536;
 
 pub fn display_name(id: &str) -> &str {
     match id {
@@ -38,6 +41,7 @@ pub fn display_name(id: &str) -> &str {
         "redis" => "Redis",
         "memcached" => "Memcached",
         "mailpit" => "Mailpit",
+        "ollama" => "Ollama",
         other if other.starts_with("php@") => "PHP do site (php-cgi)",
         other => other,
     }
@@ -327,6 +331,23 @@ pub fn spec(cfg: &Config, layout: &Layout, id: &str) -> Result<Spec, String> {
             ];
             spec.ports.push(MAILPIT_WEB_PORT);
         }
+        "ollama" => {
+            // Modelos em data\ollama (não no perfil do usuário) e só no 127.0.0.1.
+            // O contexto padrão do Ollama (4096) é pouco para o Claude Code e o
+            // Codex: a documentação do Ollama pede pelo menos 64k.
+            let modelos = PathBuf::from(&cfg.settings.data_dir).join("ollama").join("models");
+            let _ = fs::create_dir_all(&modelos);
+            spec.program = dir.join("ollama.exe");
+            spec.args = vec!["serve".into()];
+            // Mesma porta que as CLIs usam (porta 0 salva por engano vira 11434).
+            spec.ports = vec![crate::ollama::porta(cfg)];
+            spec.env = vec![
+                ("OLLAMA_HOST".into(), format!("127.0.0.1:{}", crate::ollama::porta(cfg))),
+                ("OLLAMA_MODELS".into(), s(&modelos)),
+                ("OLLAMA_CONTEXT_LENGTH".into(), OLLAMA_CONTEXTO.to_string()),
+            ];
+            spec.ready_secs = 60;
+        }
         _ => return Err(format!("Serviço desconhecido: {id}")),
     }
     if !spec.program.exists() {
@@ -343,6 +364,10 @@ pub fn child_env(cfg: &Config, layout: &Layout) -> Vec<(String, String)> {
     let php_dir = layout.dir(&["etc", "php"]);
     if php_dir.join("php.ini").exists() {
         env.push(("PHPRC".into(), s(php_dir)));
+    }
+    // `ollama list`/`ollama run` no Terminal falam com o serviço do JJPHPMY, mesmo em outra porta.
+    if active(cfg, "ollama", None).is_some() {
+        env.push(("OLLAMA_HOST".into(), format!("127.0.0.1:{}", crate::ollama::porta(cfg))));
     }
     env
 }

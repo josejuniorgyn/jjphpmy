@@ -14,6 +14,7 @@ const SERVICE_NAMES = {
   opensearch: "OpenSearch",
   elasticsearch: "Elasticsearch",
   mailpit: "Mailpit",
+  ollama: "Ollama",
 };
 
 const CATEGORY_NAMES = {

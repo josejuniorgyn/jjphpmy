@@ -43,7 +43,7 @@ instalados com um clique, só o que você escolher.
 | Bancos de dados | **MySQL**, **MariaDB**, **PostgreSQL**, **MongoDB**, **phpMyAdmin**, **Adminer** |
 | Busca (opcional, pesado) | **OpenSearch** e **Elasticsearch** (para Magento), com memória limitada a 1 GB |
 | Cache | **Redis**, **Memcached** |
-| Inteligência artificial (CLIs) | **Claude Code**, **Codex CLI**, **GitHub Copilot CLI**, **Gemini CLI**, **Kilo CLI**, **OpenCode** e **Kimi Code CLI** (pelo npm, com o Node.js do JJPHPMY), e atalhos para as páginas oficiais do **Kiro CLI**, do **Cursor CLI** e do **Aider** |
+| Inteligência artificial (CLIs) | **Claude Code**, **Codex CLI**, **GitHub Copilot CLI**, **Gemini CLI**, **Kilo CLI**, **OpenCode** e **Kimi Code CLI** (pelo npm, com o Node.js do JJPHPMY), e atalhos para as páginas oficiais do **Kiro CLI**, do **Cursor CLI** e do **Aider**; **Ollama** (modelos de IA no seu PC, como serviço) |
 | Ferramentas | **Mailpit** (caixa de e-mails de teste), **Git** + Git Bash, **Notepad++**, **WinSCP** (SFTP/FTP), **Cloudflare Tunnel** e atalho para o **FileZilla** |
 
 Escolha a versão de cada um ou deixe em **Mais recente**. Dá para ter várias versões instaladas e trocar a ativa com um clique.
@@ -67,6 +67,7 @@ As CLIs e o login são seus: o JJPHPMY instala pela aba Pacotes (se você quiser
 - **Aba IA em cada projeto:** escolha a IA (Claude Code ou Codex) e o modo (**planejar / somente leitura**, **pode editar arquivos** ou **pode editar e rodar comandos**, este com confirmação), escreva a orientação e acompanhe a resposta ao vivo. No fim aparecem os arquivos alterados, com diff **lado a lado** ou na mesma coluna e **Desfazer** (tudo ou arquivo por arquivo), sem nunca fazer commit. Também tem histórico, modelos de orientação e "continuar a conversa".
 - **Monitor de IA:** as execuções em andamento e recentes de todos os projetos, as alterações ainda não commitadas (mesmo de uma IA aberta no terminal) e os projetos que estão no mesmo branch de feature.
 - **Orquestrador (features em vários projetos):** descreva uma feature, escolha os projetos (por exemplo `meucliente_api` e `meucliente_bff`) e a IA (**Claude Code** ou **Codex CLI**), e o JJPHPMY conduz uma IA por projeto pelas fases **Contratos → Specs → Planos → Build → Review → Sync**, com barra de fases, tempos e custo. Você aprova contratos, specs e planos; o Build trabalha em fatias pequenas; a Review aponta os problemas e o **Corrigir com IA** resolve. No fim, **commit e push** são propostos para cada projeto e só acontecem com o seu clique. Os documentos ficam em `specs/{feature}/` de cada projeto, e o JJPHPMY cria o branch `feature/{nome}` (só com a pasta limpa).
+- **Modelos locais com o Ollama:** instale o **Ollama** pela aba Pacotes, inicie em Serviços e Portas e baixe um modelo em Configurações (por exemplo `qwen3-coder:30b`). A aba IA, as Features e o "Abrir com IA" ganham **Claude Code + Ollama** e **Codex + Ollama**: o mesmo agente, rodando com o modelo do seu PC, sem conta e sem custo por uso. Precisa de bastante memória de vídeo ou RAM.
 - **Notificação do Windows** quando uma IA termina ou uma feature espera a sua aprovação (com a janela minimizada ou na bandeja).
 - **Desfazer seguro:** o ponto de restauração fica numa pasta do JJPHPMY, fora do `.git` do projeto, então o `git gc` não o apaga. O botão **Limitações** (no Monitor de IA) lista o que ainda tem cuidado especial.
 
@@ -209,6 +210,7 @@ Tudo numa pasta só: fácil de achar, de fazer backup e de remover.
 | Redis | 6379 |
 | Memcached | 11211 |
 | Mailpit | 1025 (SMTP) e 8025 (painel web) |
+| Ollama | 11434 |
 | OpenSearch / Elasticsearch | 9200 / 9201 |
 
 Todas podem ser alteradas na aba **Serviços e Portas**.

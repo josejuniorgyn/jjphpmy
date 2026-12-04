@@ -205,6 +205,8 @@ pub struct CliInfo {
     pub personalizada: bool,
     /// Modos da aba IA (nível 2): "planejar", "editar", "comandos". Vazio = só o terminal.
     pub modos: Vec<String>,
+    /// Pacote da aba Pacotes que falta para usar (variantes com Ollama: "ollama").
+    pub pacote: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -344,6 +346,7 @@ pub fn detectar(cfg: &Config, layout: &Layout) -> Deteccao {
             docs: c.docs.into(),
             personalizada: false,
             modos: Vec::new(),
+            pacote: None,
         });
     }
     for p in &cfg.ia_personalizadas {
@@ -371,9 +374,33 @@ pub fn detectar(cfg: &Config, layout: &Layout) -> Deteccao {
 /// Cache da detecção (ou detecta agora, se não houver).
 pub fn clis(cfg: &Config, layout: &Layout, forcar: bool) -> Deteccao {
     let mut d = clis_cache(cfg, layout, forcar);
+    // "Claude Code + Ollama" e "Codex + Ollama": o executável da CLI base com um
+    // modelo local. Aparecem quando a base está instalada; ficam "não
+    // instaladas" até o Ollama existir (pacote do JJPHPMY ou um já rodando na porta).
+    let ollama_ok = crate::ollama::instalado(cfg).is_some() || crate::ollama::rodando(cfg);
+    let variantes: Vec<CliInfo> = crate::ollama::VARIANTES
+        .iter()
+        .filter_map(|(id, base, nome)| {
+            let b = d.clis.iter().find(|c| c.id == *base && c.instalada)?;
+            Some(CliInfo {
+                id: (*id).into(),
+                nome: (*nome).into(),
+                instalada: ollama_ok,
+                caminho: b.caminho.clone(),
+                versao: b.versao.clone(),
+                tipo: b.tipo.clone(),
+                modo: "terminal".into(),
+                instalar: "Ollama pela aba Pacotes".into(),
+                docs: "https://docs.ollama.com".into(),
+                pacote: Some("ollama".into()),
+                ..Default::default()
+            })
+        })
+        .collect();
+    d.clis.extend(variantes);
     // "Continuar" e os modos vêm sempre do catálogo atual (o cache pode ser de outra versão).
     for c in &mut d.clis {
-        if let Some(cat) = CATALOGO.iter().find(|x| x.id == c.id) {
+        if let Some(cat) = CATALOGO.iter().find(|x| x.id == crate::ollama::base(&c.id)) {
             c.continuar = !cat.continuar.is_empty();
         }
         c.modos = super::ia_run::modos(cfg, &c.id).iter().map(|m| m.id().to_string()).collect();
@@ -400,7 +427,7 @@ fn clis_cache(cfg: &Config, layout: &Layout, forcar: bool) -> Deteccao {
 /// Confere uma CLI personalizada digitada em Configurações.
 pub fn valida_personalizada(p: &CliPersonalizada) -> Result<(), String> {
     let id_ok = !p.id.is_empty() && p.id.len() <= 40 && p.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    if !id_ok || CATALOGO.iter().any(|c| c.id == p.id) || p.id == "terminal" {
+    if !id_ok || CATALOGO.iter().any(|c| c.id == p.id) || crate::ollama::e_variante(&p.id) || p.id == "terminal" {
         return Err(format!("Identificador inválido: {}", p.id));
     }
     if p.nome.trim().is_empty() || p.nome.len() > 60 {
@@ -464,7 +491,9 @@ pub fn abrir_terminal(cfg: &Config, layout: &Layout, pasta: &str, cli_id: &str, 
         let caminho = cli.caminho.clone().filter(|_| cli.instalada).ok_or_else(|| {
             format!("{} não encontrado. Instale ({}) e clique em \"Detectar novamente\" em Configurações.", cli.nome, cli.instalar)
         })?;
-        let mut args: Vec<String> = Vec::new();
+        // Variante com Ollama: o modelo vai nos argumentos (e o endereço no ambiente, abaixo).
+        crate::ollama::conferir(cfg, cli_id)?;
+        let mut args: Vec<String> = crate::ollama::args(cfg, cli_id)?;
         if let Some(p) = cfg.ia_personalizadas.iter().find(|p| p.id == cli_id) {
             args.extend(p.args.iter().cloned());
         }
@@ -481,7 +510,7 @@ pub fn abrir_terminal(cfg: &Config, layout: &Layout, pasta: &str, cli_id: &str, 
         // se não houver conversa anterior, o abrir.cmd abre uma nova.
         let mut nova = None;
         if continuar {
-            if let Some(c) = CATALOGO.iter().find(|c| c.id == cli_id && !c.continuar.is_empty()) {
+            if let Some(c) = CATALOGO.iter().find(|c| c.id == crate::ollama::base(cli_id) && !c.continuar.is_empty()) {
                 nova = Some(args.clone());
                 args.extend(c.continuar.iter().map(|a| a.to_string()));
             }
@@ -489,6 +518,9 @@ pub fn abrir_terminal(cfg: &Config, layout: &Layout, pasta: &str, cli_id: &str, 
         (Some(PathBuf::from(caminho)), (args, nova), cli.nome.clone())
     };
     let mut env = crate::services::child_env(cfg, layout);
+    if cli_id != "terminal" {
+        env.extend(crate::ollama::env(cfg, cli_id)?);
+    }
     // O Kimi Code usa o Git Bash; o Git portátil do JJPHPMY não fica no lugar padrão.
     if cli_id == "kimi" && std::env::var_os("KIMI_SHELL_PATH").is_none() {
         if let Some(bash) = crate::confgen::active_path(cfg, "git", None).map(|g| g.join("bin").join("bash.exe")).filter(|b| b.exists()) {

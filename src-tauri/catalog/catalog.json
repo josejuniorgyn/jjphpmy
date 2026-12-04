@@ -573,6 +573,22 @@
       "fallbackVersions": [
         "site oficial"
       ]
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "category": "ia",
+      "description": "Roda modelos de IA no seu PC, sem conta e sem custo por uso (serviço na porta 11434). Usado pelo Claude Code e pelo Codex como \"Claude Code + Ollama\" e \"Codex + Ollama\". Download grande (cerca de 1,7 GB, com as bibliotecas de GPU NVIDIA); os modelos são baixados à parte, em Configurações.",
+      "service": "ollama",
+      "source": {
+        "type": "github-releases",
+        "url": "https://api.github.com/repos/ollama/ollama/releases?per_page=30",
+        "assetPattern": "^ollama-windows-amd64\\.zip$",
+        "notes": "Zip oficial (ollama.exe e lib\\ollama); o GitHub publica o SHA-256 de cada arquivo"
+      },
+      "fallbackVersions": [
+        "0.40.20"
+      ]
     }
   ]
 }

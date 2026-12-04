@@ -82,7 +82,8 @@ pub enum Formato {
 /// Modos que a CLI garante. Personalizada com `args_auto`: só "comandos",
 /// porque o JJPHPMY não sabe o que ela permite (nunca simular um modo).
 pub fn modos(cfg: &Config, cli_id: &str) -> Vec<Modo> {
-    match cli_id {
+    // "Claude Code + Ollama" e "Codex + Ollama" têm os modos da CLI base.
+    match crate::ollama::base(cli_id) {
         "claude" => vec![Modo::Planejar, Modo::Editar, Modo::Comandos],
         // O sandbox workspace-write do Codex também roda comandos: sem "Editar".
         "codex" => vec![Modo::Planejar, Modo::Comandos],
@@ -109,9 +110,12 @@ pub fn argumentos(cfg: &Config, cli_id: &str, modo: Modo, sessao: Option<&str>) 
 /// Como [`argumentos`], com pastas extras que a CLI pode ler (`--add-dir` do
 /// Claude Code; o orquestrador usa nos contratos entre projetos).
 pub fn argumentos_com(cfg: &Config, cli_id: &str, modo: Modo, sessao: Option<&str>, extras: &[PathBuf]) -> Result<(Vec<String>, Formato), String> {
-    if !extras.is_empty() && cli_id != "claude" {
+    let base = crate::ollama::base(cli_id);
+    if !extras.is_empty() && base != "claude" {
         return Err("Só o Claude Code lê outras pastas (--add-dir).".into());
     }
+    // Modelo do Ollama nas variantes (vazio nas outras CLIs).
+    let modelo = crate::ollama::args(cfg, cli_id)?;
     if !modos(cfg, cli_id).contains(&modo) {
         return Err(format!("A CLI {cli_id} não tem o modo \"{}\".", modo.id()));
     }
@@ -121,7 +125,7 @@ pub fn argumentos_com(cfg: &Config, cli_id: &str, modo: Modo, sessao: Option<&st
         }
     }
     let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    Ok(match cli_id {
+    Ok(match base {
         "claude" => {
             // -p lê a orientação do stdin; --permission-prompts none: o que
             // pediria permissão é negado (ninguém responde em segundo plano).
@@ -135,6 +139,7 @@ pub fn argumentos_com(cfg: &Config, cli_id: &str, modo: Modo, sessao: Option<&st
             if let Some(s) = sessao {
                 a.extend(v(&["--resume", s]));
             }
+            a.extend(modelo);
             if !extras.is_empty() {
                 a.push("--add-dir".into());
                 a.extend(extras.iter().map(|d| d.to_string_lossy().into_owned()));
@@ -152,6 +157,7 @@ pub fn argumentos_com(cfg: &Config, cli_id: &str, modo: Modo, sessao: Option<&st
                 a.push("resume".into());
             }
             a.extend(v(&["--json", "--skip-git-repo-check", "-c", sandbox]));
+            a.extend(modelo);
             if let Some(s) = sessao {
                 a.push(s.into());
             }
@@ -768,7 +774,7 @@ pub fn salvar_modelos(layout: &Layout, lista: &[Modelo]) -> Result<(), String> {
 /// Eventos de uma execução passada, refeitos a partir do log bruto.
 pub fn eventos_do_log(layout: &Layout, pasta: &str, run_id: &str, dir: &Path) -> Result<Vec<Evento>, String> {
     let reg = registro(layout, pasta, run_id)?;
-    let formato = match reg.cli.as_str() {
+    let formato = match crate::ollama::base(&reg.cli) {
         "claude" => Formato::ClaudeStream,
         "codex" => Formato::CodexJson,
         _ => Formato::Texto,
@@ -1044,6 +1050,9 @@ pub fn iniciar(cfg: &Config, layout: &Layout, p: Pedido, confirmado: bool, avisa
     if precisa_confirmar(p.modo, git_exe.is_some()).is_some() && !confirmado {
         return Err("Confirme o envio: este modo pede confirmação.".into());
     }
+    // Variante com Ollama: modelo escolhido e serviço no ar, antes do snapshot.
+    crate::ollama::conferir(cfg, &p.cli)?;
+    let env_ollama = crate::ollama::env(cfg, &p.cli)?;
     // Checa os limites e reserva a pasta sob o mesmo lock (dois pedidos juntos não passam).
     let k = chave(&p.pasta);
     let reserva = {
@@ -1096,7 +1105,7 @@ pub fn iniciar(cfg: &Config, layout: &Layout, p: Pedido, confirmado: bool, avisa
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for (k, v) in &p.env {
+    for (k, v) in p.env.iter().chain(&env_ollama) {
         cmd.env(k, v);
     }
     let job = Job::new()?;
@@ -1293,7 +1302,8 @@ pub fn iniciar(cfg: &Config, layout: &Layout, p: Pedido, confirmado: bool, avisa
             sessao: res.sessao,
             status: status.into(),
             duracao_ms,
-            custo_usd: res.custo_usd,
+            // Modelo local (Ollama): sem custo, mesmo que a CLI calcule um preço pelo nome.
+            custo_usd: if crate::ollama::e_variante(&cli) { Some(0.0) } else { res.custo_usd },
             tokens: res.tokens,
             arquivos: arquivos.iter().map(|m| Registrado { status: m.status.clone(), caminho: m.caminho.clone() }).collect(),
             fora,
@@ -1385,6 +1395,28 @@ mod tests {
         assert_eq!(sem_ansi("\x1b[1;32mok\x1b[0m e \x1b]0;titulo\x07fim\r"), "ok e fim");
         let r = parse_linha(Formato::Texto, Path::new("C:\\x"), "\x1b[31merro\x1b[0m");
         assert_eq!(r.eventos, vec![Evento::Texto { texto: "erro\n".into() }]);
+    }
+
+    #[test]
+    fn ollama_variants_use_the_base_cli_with_a_local_model() {
+        let mut cfg = Config::default();
+        assert!(argumentos(&cfg, "claude-ollama", Modo::Planejar, None).unwrap_err().contains("Escolha o modelo"));
+        cfg.settings.ollama_modelo = "qwen3-coder:30b".into();
+        assert_eq!(modos(&cfg, "claude-ollama"), modos(&cfg, "claude"));
+        assert_eq!(modos(&cfg, "codex-ollama"), vec![Modo::Planejar, Modo::Comandos]);
+        let (a, f) = argumentos(&cfg, "claude-ollama", Modo::Editar, None).unwrap();
+        assert_eq!(f, Formato::ClaudeStream);
+        assert!(a.windows(2).any(|w| w == ["--model", "qwen3-coder:30b"]) && a.contains(&"--restricted".to_string()));
+        let (a, _) = argumentos_com(&cfg, "claude-ollama", Modo::Planejar, None, &[PathBuf::from(r"C:\w")]).unwrap();
+        assert!(a.windows(2).any(|w| w == ["--add-dir", r"C:\w"]));
+        let (a, f) = argumentos(&cfg, "codex-ollama", Modo::Comandos, Some("01a22379-5d32-76e3-adfd-79b2482169a8")).unwrap();
+        assert_eq!(f, Formato::CodexJson);
+        assert_eq!(&a[..2], ["exec", "resume"]);
+        assert!(a.windows(2).any(|w| w == ["-c", "model_provider=ollama"]) && a.windows(2).any(|w| w == ["-m", "qwen3-coder:30b"]));
+        assert_eq!(a.last().map(String::as_str), Some("-"));
+        // As CLIs normais não recebem modelo.
+        let (a, _) = argumentos(&cfg, "claude", Modo::Planejar, None).unwrap();
+        assert!(!a.contains(&"--model".to_string()));
     }
 
     #[test]
@@ -1673,6 +1705,47 @@ mod tests {
         assert!(pasta_hist(&layout, "teste-falsa").join(format!("{id}.log")).exists());
         // Confirmação obrigatória no modo "comandos".
         assert!(iniciar(&cfg, &layout, pedido("falsa", &exe, &proj, "x"), false, Arc::new(|_| {})).is_err());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// "Claude Code + Ollama" e "Codex + Ollama" de verdade, com um Ollama já
+    /// rodando em JJ_OLLAMA_PORTA e o modelo JJ_OLLAMA_MODELO baixado (o script
+    /// .claude\scripts\ferramentas\teste-ollama.py prepara os dois). Não gasta a conta.
+    #[test]
+    #[ignore]
+    fn live_ia_ollama() {
+        let porta: u16 = std::env::var("JJ_OLLAMA_PORTA").expect("JJ_OLLAMA_PORTA").parse().unwrap();
+        let mut cfg = crate::config::Config::load();
+        cfg.services.iter_mut().find(|s| s.id == "ollama").expect("serviço ollama").port = porta;
+        cfg.settings.ollama_modelo = std::env::var("JJ_OLLAMA_MODELO").expect("JJ_OLLAMA_MODELO");
+        let real = Layout::system();
+        let d = super::super::ia::clis(&cfg, &real, false);
+        for id in ["claude-ollama", "codex-ollama"] {
+            let cli = d.clis.iter().find(|c| c.id == id && c.instalada).unwrap_or_else(|| panic!("{id} disponível"));
+            let base = temp(id);
+            let proj = base.join("meucliente_site");
+            fs::create_dir_all(&proj).unwrap();
+            fs::write(proj.join("index.php"), "<?php\necho 'ola';\n").unwrap();
+            let layout = Layout { base: base.join("jj") };
+            let mut p = pedido(id, Path::new(cli.caminho.as_deref().unwrap()), &proj, "Responda só com a palavra: pronto");
+            p.modo = Modo::Planejar;
+            p.timeout = Duration::from_secs(600);
+            p.env = crate::services::child_env(&cfg, &real);
+            let run = iniciar(&cfg, &layout, p, false, Arc::new(|_| {})).unwrap();
+            let ev = esperar_fim(&run, Duration::from_secs(600));
+            println!("--- {id} ---\n{ev:#?}");
+            assert!(ev.iter().any(|e| matches!(e, Evento::Texto { .. })), "{id}: sem resposta");
+            assert!(matches!(ev.last(), Some(Evento::Fim { status, custo_usd: Some(c), .. }) if status == "ok" && *c == 0.0), "{id}: {:?}", ev.last());
+            let _ = fs::remove_dir_all(&base);
+        }
+        // Sem o serviço no ar: erro claro, antes de rodar a CLI.
+        cfg.services.iter_mut().find(|s| s.id == "ollama").unwrap().port = 1;
+        let cli = d.clis.iter().find(|c| c.id == "claude-ollama").unwrap();
+        let base = temp("sem-ollama");
+        fs::create_dir_all(&base).unwrap();
+        let p = pedido("claude-ollama", Path::new(cli.caminho.as_deref().unwrap()), &base, "x");
+        let erro = iniciar(&cfg, &Layout { base: base.join("jj") }, Pedido { modo: Modo::Planejar, ..p }, false, Arc::new(|_| {})).unwrap_err();
+        assert!(erro.contains("não está rodando"), "{erro}");
         let _ = fs::remove_dir_all(&base);
     }
 

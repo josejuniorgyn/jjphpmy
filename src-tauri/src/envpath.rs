@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 /// Memcached e Mailpit ficam de fora: quem os inicia é o próprio JJPHPMY.
 fn subdirs(id: &str) -> &'static [&'static str] {
     match id {
-        "php" | "nodejs" | "composer" | "wpcli" | "claude" | "codex" | "copilot" | "gemini" | "kilo" | "opencode" | "kimi" => &[""],
+        "php" | "nodejs" | "composer" | "wpcli" | "claude" | "codex" | "copilot" | "gemini" | "kilo" | "opencode" | "kimi" | "ollama" => &[""],
         "python" => &["", "Scripts"],
         "git" => &["cmd"],
         "mysql" | "postgresql" | "mongodb" => &["bin"],

@@ -1103,7 +1103,8 @@ async function renderIaConfig(forcar = false) {
     } else if (!c.instalada) {
       li.append(el("br"));
       // As CLIs que estão no catálogo instalam pela aba Pacotes (npm do JJPHPMY).
-      if (typeof catalog !== "undefined" && catalog?.packages?.some((p) => p.id === c.id)) {
+      // "Claude Code + Ollama" e "Codex + Ollama" só esperam o pacote Ollama.
+      if (typeof catalog !== "undefined" && catalog?.packages?.some((p) => p.id === (c.pacote ?? c.id))) {
         li.append(botao("Instalar pela aba Pacotes", "secondary", () => showTab("pacotes")));
       } else if (c.instalar) {
         li.append(el("span", "hint", "Para instalar: "), el("code", null, c.instalar), botao("Copiar", "link", () => copiar(c.instalar, "Comando copiado.")));
@@ -1136,7 +1137,10 @@ function ligarIaConfig() {
     await salvarIaPersonalizadas(lista);
     $("#ia-nome").value = $("#ia-exe").value = $("#ia-args").value = "";
   });
-  document.querySelector('.tab[data-tab="configuracoes"]')?.addEventListener("click", () => renderIaConfig(false));
+  document.querySelector('.tab[data-tab="configuracoes"]')?.addEventListener("click", () => {
+    renderIaConfig(false);
+    if (typeof renderOllama === "function") renderOllama();
+  });
 }
 
 /** Menu "Abrir com IA ▾" (card e cabeçalho do projeto). */

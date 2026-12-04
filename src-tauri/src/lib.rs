@@ -6,6 +6,7 @@ mod deps;
 mod envpath;
 mod installer;
 mod laragon;
+mod ollama;
 mod painel;
 mod pix;
 mod projects;
@@ -817,6 +818,54 @@ fn painel_ia_stop(run_id: String) -> Result<(), String> {
     painel::ia_run::parar(&run_id)
 }
 
+/// Ollama: estado (instalado, rodando, porta, modelo escolhido).
+#[tauri::command]
+async fn ollama_estado(app: AppHandle) -> serde_json::Value {
+    let (cfg, _) = painel_ctx(&app);
+    // Fora da thread da janela: a checagem do serviço pode levar até 2 s.
+    let rodando = blocking({
+        let cfg = cfg.clone();
+        move || Ok(ollama::rodando(&cfg))
+    })
+    .await
+    .unwrap_or(false);
+    serde_json::json!({
+        "instalado": ollama::instalado(&cfg).is_some(),
+        "rodando": rodando,
+        "baixando": ollama::baixando_agora(),
+        "porta": ollama::porta(&cfg),
+        "modelo": cfg.settings.ollama_modelo,
+        "contexto": services::OLLAMA_CONTEXTO,
+    })
+}
+
+#[tauri::command]
+async fn ollama_modelos(app: AppHandle) -> Result<Vec<ollama::Modelo>, String> {
+    let (cfg, _) = painel_ctx(&app);
+    ollama::listar(&cfg).await
+}
+
+/// Baixa um modelo; o progresso vai pelo `canal`.
+#[tauri::command]
+async fn ollama_baixar(app: AppHandle, nome: String, canal: tauri::ipc::Channel<ollama::Progresso>) -> Result<(), String> {
+    let (cfg, _) = painel_ctx(&app);
+    ollama::baixar(&cfg, nome.trim(), |p| {
+        let _ = canal.send(p);
+    })
+    .await
+}
+
+#[tauri::command]
+fn ollama_cancelar() {
+    ollama::cancelar();
+}
+
+#[tauri::command]
+async fn ollama_remover(app: AppHandle, nome: String) -> Result<(), String> {
+    let (cfg, _) = painel_ctx(&app);
+    ollama::remover(&cfg, &nome).await
+}
+
 #[tauri::command]
 fn painel_ia_ativas() -> Vec<painel::ia_run::Ativa> {
     painel::ia_run::ativas()
@@ -1205,6 +1254,10 @@ fn save_settings(app: AppHandle, state: State<AppState>, mut settings: Settings)
     // Limites da IA (Configurações → Integração com IA).
     settings.ia_max_execucoes = settings.ia_max_execucoes.clamp(1, 10);
     settings.ia_timeout_min = settings.ia_timeout_min.clamp(1, 600);
+    settings.ollama_modelo = settings.ollama_modelo.trim().to_string();
+    if !settings.ollama_modelo.is_empty() && !ollama::valid_modelo(&settings.ollama_modelo) {
+        return Err(format!("Nome de modelo do Ollama inválido: {}", settings.ollama_modelo));
+    }
     let autolaunch = app.autolaunch();
     if autolaunch.is_enabled().unwrap_or(false) != settings.start_with_windows {
         let res = if settings.start_with_windows { autolaunch.enable() } else { autolaunch.disable() };
@@ -1807,6 +1860,11 @@ pub fn run() {
             painel_ia_recentes,
             painel_ia_modelos,
             painel_ia_save_modelos,
+            ollama_estado,
+            ollama_modelos,
+            ollama_baixar,
+            ollama_cancelar,
+            ollama_remover,
             painel_alteracoes,
             painel_alteracao_diff,
             orq_lista,

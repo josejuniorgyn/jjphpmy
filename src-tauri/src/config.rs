@@ -53,6 +53,8 @@ pub struct Settings {
     pub ia_max_execucoes: u32,
     /// Aba IA: tempo máximo de uma execução, em minutos.
     pub ia_timeout_min: u32,
+    /// Modelo do Ollama usado por "Claude Code + Ollama" e "Codex + Ollama".
+    pub ollama_modelo: String,
 }
 
 impl Default for Settings {
@@ -77,6 +79,7 @@ impl Default for Settings {
             painel_web: true,
             ia_max_execucoes: 3,
             ia_timeout_min: 30,
+            ollama_modelo: String::new(),
         }
     }
 }
@@ -115,6 +118,7 @@ pub fn default_services() -> Vec<ServiceEntry> {
         ServiceEntry::new("opensearch", 9200, None),
         ServiceEntry::new("elasticsearch", 9201, None),
         ServiceEntry::new("mailpit", 1025, None),
+        ServiceEntry::new("ollama", 11434, None),
     ]
 }
 

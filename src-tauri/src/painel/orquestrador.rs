@@ -27,7 +27,8 @@ const MAX_PROJETOS: usize = 8;
 /// CLIs que conduzem features: têm o modo planejar (fases de documentos) e
 /// modo de edição para o Build. Claude Code lê os outros projetos com
 /// --add-dir; o Codex, pelo sandbox read-only (lê o disco, não grava).
-pub const CLIS: [&str; 2] = ["claude", "codex"];
+/// As variantes com Ollama usam as mesmas CLIs com um modelo local.
+pub const CLIS: [&str; 4] = ["claude", "codex", "claude-ollama", "codex-ollama"];
 /// Contexto sem CLI: só pastas, git e o estado (ler, gravar, diff, commit).
 const BASE: &str = "";
 const MAX_FATIAS: usize = 12;
@@ -549,7 +550,7 @@ pub fn criar(nova: NovaFeature) -> Result<Feature, String> {
         return Err("O projeto principal precisa estar na lista.".into());
     }
     if !CLIS.contains(&nova.cli.as_str()) {
-        return Err("Escolha o Claude Code ou o Codex CLI: são as CLIs com modo planejar e modo de edição.".into());
+        return Err("Escolha o Claude Code ou o Codex CLI (com ou sem Ollama): são as CLIs com modo planejar e modo de edição.".into());
     }
     if !["editar", "comandos"].contains(&nova.modo_build.as_str()) {
         return Err("Modo do Build inválido.".into());
@@ -852,7 +853,7 @@ fn iniciar_tarefa(ctx: &Contexto, f: &mut Feature, prox: &Proxima) -> Result<boo
     let (orientacao, modo, extras, continuar) = match prox.chave.as_str() {
         "contratos" => {
             // Claude: --add-dir dá acesso de leitura; Codex: o sandbox read-only já lê o disco.
-            let extras = if f.cli == "claude" {
+            let extras = if crate::ollama::base(&f.cli) == "claude" {
                 f.projetos.iter().filter(|x| !x.principal).filter_map(|x| dir_projeto(&ctx.www, &x.pasta).ok()).collect()
             } else {
                 vec![]

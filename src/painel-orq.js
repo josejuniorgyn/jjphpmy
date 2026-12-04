@@ -79,7 +79,7 @@ async function renderOrq() {
 /* ---------- Nova feature ---------- */
 
 // CLIs que conduzem features (modo planejar + edição); as outras só abrem no terminal.
-const CLIS_ORQ = ["claude", "codex"];
+const CLIS_ORQ = ["claude", "codex", "claude-ollama", "codex-ollama"];
 
 async function formNovaFeature(box) {
   box.querySelector(".orq-form")?.remove();
@@ -139,9 +139,11 @@ async function formNovaFeature(box) {
     if (modos.includes("editar")) modo.append(new Option("Build pode editar arquivos", "editar"));
     if (modos.includes("comandos")) modo.append(new Option("Build pode editar e rodar comandos (testes)", "comandos"));
     if ([...modo.options].some((o) => o.value === atual)) modo.value = atual;
-    notaCli.textContent = cli.value === "codex"
+    notaCli.textContent = cli.value.startsWith("codex")
       ? t("Codex CLI: o Build só tem o modo \"editar e rodar comandos\" (o sandbox de escrita do Codex também roda comandos), e o Codex não informa o custo, então o limite de custo não vale para ele.")
       : t("Claude Code: os contratos leem os outros projetos pelo --add-dir.");
+    // Variantes com Ollama: modelo local, custo zero.
+    if (cli.value.endsWith("-ollama")) notaCli.textContent += " " + t("Com o Ollama, o modelo é o escolhido em Configurações e o custo é zero.");
   };
   cli.addEventListener("change", () => {
     gravarPref("painel.orqCli", cli.value);

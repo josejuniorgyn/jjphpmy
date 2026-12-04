@@ -581,6 +581,7 @@ const LIMITACOES = [
   "Depois de aprovar os planos, editar o plano.md não muda um Build que já começou.",
   "Por segurança, a IA só roda pelo aplicativo: a página web em http://localhost só mostra os projetos e leva ao aplicativo.",
   "Custo e tokens são os que a própria CLI informa (preço de tabela); o custo real depende do seu plano na IA.",
+  "Ollama (Claude Code + Ollama e Codex + Ollama): os modelos locais são mais fracos que os da nuvem, e nem todo modelo sabe usar ferramentas (ler e editar arquivos). Precisam de bastante memória: um modelo de 20 a 30 bilhões de parâmetros pede cerca de 16 a 24 GB de memória de vídeo ou RAM, e fica lento sem placa de vídeo. O custo aparece como zero.",
 ];
 
 /** Janela com as limitações que ainda existem (traduzidas pelo t()). */
