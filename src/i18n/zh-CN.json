@@ -574,5 +574,6 @@
   "nuvem": "云端",
   "Modelo {nome} baixado.": "模型 {nome} 已下载。",
   "Ollama (Claude Code + Ollama e Codex + Ollama): os modelos locais são mais fracos que os da nuvem, e nem todo modelo sabe usar ferramentas (ler e editar arquivos). Precisam de bastante memória: um modelo de 20 a 30 bilhões de parâmetros pede cerca de 16 a 24 GB de memória de vídeo ou RAM, e fica lento sem placa de vídeo. O custo aparece como zero.": "Ollama（Claude Code + Ollama 和 Codex + Ollama）：本地模型比云端模型弱，并非所有模型都会使用工具（读取和编辑文件）。它们需要大量内存：200 亿到 300 亿参数的模型需要约 16 到 24 GB 显存或内存，没有显卡时会很慢。费用显示为零。",
-  "Roda modelos de IA no seu PC, sem conta e sem custo por uso (serviço na porta 11434). Usado pelo Claude Code e pelo Codex como \"Claude Code + Ollama\" e \"Codex + Ollama\". Download grande (cerca de 1,7 GB, com as bibliotecas de GPU NVIDIA); os modelos são baixados à parte, em Configurações.": "在你的电脑上运行 AI 模型，无需账号，也不按使用付费（服务端口 11434）。Claude Code 和 Codex 以“Claude Code + Ollama”和“Codex + Ollama”的形式使用它。下载较大（约 1.7 GB，含 NVIDIA GPU 库）；模型在“设置”中另行下载。"
+  "Roda modelos de IA no seu PC, sem conta e sem custo por uso (serviço na porta 11434). Usado pelo Claude Code e pelo Codex como \"Claude Code + Ollama\" e \"Codex + Ollama\". Download grande (cerca de 1,7 GB, com as bibliotecas de GPU NVIDIA); os modelos são baixados à parte, em Configurações.": "在你的电脑上运行 AI 模型，无需账号，也不按使用付费（服务端口 11434）。Claude Code 和 Codex 以“Claude Code + Ollama”和“Codex + Ollama”的形式使用它。下载较大（约 1.7 GB，含 NVIDIA GPU 库）；模型在“设置”中另行下载。",
+  "Modelos locais com o Ollama, sem custo por uso": "通过 Ollama 使用本地模型，不按使用付费"
 }
