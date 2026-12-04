@@ -1,8 +1,11 @@
 // Configurações → Ollama (modelos locais): estado do serviço, modelo usado pelo
 // "Claude Code + Ollama" e "Codex + Ollama", e baixar ou remover modelos.
 
+/** Idioma da interface para números (o da webview pode ser outro). */
+const idiomaNumeros = () => config?.settings?.language || undefined;
+
 function tamanhoGb(bytes) {
-  return `${(bytes / 1e9).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`;
+  return `${(bytes / 1e9).toLocaleString(idiomaNumeros(), { maximumFractionDigits: 1 })} GB`;
 }
 
 /** Grava só o modelo escolhido (fica fora do formulário de Configurações). */
@@ -56,7 +59,7 @@ async function renderOllama() {
   status.append(
     el("span", "status running", t("rodando")),
     " ",
-    el("span", null, tf("Porta {porta}, contexto de {contexto} tokens.", { porta: estado.porta, contexto: estado.contexto.toLocaleString() })),
+    el("span", null, tf("Porta {porta}, contexto de {contexto} tokens.", { porta: estado.porta, contexto: estado.contexto.toLocaleString(idiomaNumeros()) })),
   );
   let modelos = [];
   try {
@@ -73,7 +76,9 @@ async function renderOllama() {
   if (!modelos.length) lista.append(el("li", "hint", t("Nenhum modelo baixado ainda.")));
   for (const m of modelos) {
     const li = el("li");
-    li.append(el("strong", null, m.nome), " ", el("span", "hint", [tamanhoGb(m.tamanho), m.parametros, m.quantizacao].filter(Boolean).join(" · ")));
+    // Modelos ":cloud" rodam nos servidores do Ollama (precisam de login no ollama.com): não ocupam disco.
+    const nuvem = m.nome.endsWith(":cloud") || m.nome.endsWith("-cloud");
+    li.append(el("strong", null, m.nome), " ", el("span", "hint", [nuvem ? t("nuvem") : tamanhoGb(m.tamanho), m.parametros, m.quantizacao].filter(Boolean).join(" · ")));
     if (m.nome === escolhido) li.append(" ", selo(t("em uso")));
     li.append(
       " ",
