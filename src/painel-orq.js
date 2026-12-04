@@ -121,18 +121,16 @@ async function formNovaFeature(box) {
   // CLI: todas as instaladas; as que não conduzem features aparecem desativadas, com o motivo.
   const cli = el("select");
   const instaladas = IA.clis.filter((c) => c.instalada && c.modo !== "editor");
-  for (const c of instaladas) {
-    const pode = CLIS_ORQ.includes(c.id) && c.modos?.includes("planejar");
-    const o = new Option(pode ? c.nome : `${c.nome} — ${t("só no terminal (Abrir com IA)")}`, c.id);
-    o.disabled = !pode;
-    cli.append(o);
-  }
-  const primeira = instaladas.find((c) => CLIS_ORQ.includes(c.id) && c.modos?.includes("planejar"));
-  if (primeira) cli.value = lerPref("painel.orqCli", "") && instaladas.some((c) => c.id === lerPref("painel.orqCli", "") && CLIS_ORQ.includes(c.id)) ? lerPref("painel.orqCli", "") : primeira.id;
+  // "Claude Code + Ollama" e "Codex + Ollama" aparecem uma vez por modelo local.
+  await preencherClis(cli, instaladas, {
+    desativar: (c) => (CLIS_ORQ.includes(c.id) && c.modos?.includes("planejar") ? "" : t("só no terminal (Abrir com IA)")),
+    preferido: lerPref("painel.orqCli", ""),
+  });
+  const cliAtual = () => separarCliOllama(cli.value);
   const modo = el("select");
   const notaCli = el("p", "hint");
   const montarModos = () => {
-    const c = IA.clis.find((x) => x.id === cli.value);
+    const c = IA.clis.find((x) => x.id === cliAtual().cliId);
     const modos = c?.modos ?? [];
     const atual = modo.value;
     modo.replaceChildren();
@@ -143,7 +141,7 @@ async function formNovaFeature(box) {
       ? t("Codex CLI: o Build só tem o modo \"editar e rodar comandos\" (o sandbox de escrita do Codex também roda comandos), e o Codex não informa o custo, então o limite de custo não vale para ele.")
       : t("Claude Code: os contratos leem os outros projetos pelo --add-dir.");
     // Variantes com Ollama: modelo local, custo zero.
-    if (cli.value.endsWith("-ollama")) notaCli.textContent += " " + t("Com o Ollama, o modelo é o escolhido em Configurações e o custo é zero.");
+    if (cliAtual().modelo) notaCli.textContent += " " + t("Com o Ollama, o modelo roda no seu PC e o custo é zero.");
   };
   cli.addEventListener("change", () => {
     gravarPref("painel.orqCli", cli.value);
@@ -161,7 +159,8 @@ async function formNovaFeature(box) {
       pedido: pedido.value.trim(),
       projetos: marcados(),
       principal: principal.value,
-      cli: cli.value,
+      cli: cliAtual().cliId,
+      modelo: cliAtual().modelo,
       modoBuild: modo.value,
       custoMax: custo.value ? Number(custo.value) : null,
       confirmado: false,

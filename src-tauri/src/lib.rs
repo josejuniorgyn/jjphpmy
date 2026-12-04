@@ -773,6 +773,7 @@ async fn painel_ia_run(
     orientacao: String,
     continuar: bool,
     confirmado: bool,
+    modelo: Option<String>,
     canal: tauri::ipc::Channel<Vec<painel::ia_run::Evento>>,
 ) -> Result<String, String> {
     blocking(move || {
@@ -798,6 +799,7 @@ async fn painel_ia_run(
             max_execucoes: cfg.settings.ia_max_execucoes as usize,
             timeout: std::time::Duration::from_secs(u64::from(cfg.settings.ia_timeout_min.max(1)) * 60),
             extras: vec![],
+            modelo,
         };
         let id = painel::ia_run::iniciar(&cfg, &layout, pedido, confirmado, ia_avisar(&app))?;
         painel::ia_run::anexar(&id, Box::new(move |ev| canal.send(ev).is_ok()))?;

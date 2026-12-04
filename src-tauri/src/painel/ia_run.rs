@@ -958,6 +958,8 @@ pub struct Pedido {
     pub timeout: Duration,
     /// Outras pastas que a CLI pode ler (só Claude Code; validadas pelo resolver).
     pub extras: Vec<PathBuf>,
+    /// Modelo do Ollama escolhido na tela (variantes "+ Ollama"); `None` = o de Configurações.
+    pub modelo: Option<String>,
 }
 
 /// Confirmação que a tela precisa pedir antes de enviar (o motor recusa sem ela).
@@ -1039,7 +1041,25 @@ pub fn alterados_fora(modo: Modo, arquivos: &[Mudanca], tocados: &std::collectio
 }
 
 /// Começa uma execução em segundo plano e devolve o `runId`.
-pub fn iniciar(cfg: &Config, layout: &Layout, p: Pedido, confirmado: bool, avisar: Avisar) -> Result<String, String> {
+pub fn iniciar(cfg: &Config, layout: &Layout, mut p: Pedido, confirmado: bool, avisar: Avisar) -> Result<String, String> {
+    // Modelo do Ollama escolhido na tela vale só para esta execução; o nome
+    // registrado mostra qual foi ("Claude Code + Ollama · qwen3-coder:30b").
+    let cfg_modelo;
+    let cfg = match p.modelo.as_deref().map(str::trim).filter(|m| !m.is_empty() && crate::ollama::e_variante(&p.cli)) {
+        Some(m) => {
+            if !crate::ollama::valid_modelo(m) {
+                return Err(format!("Nome de modelo do Ollama inválido: {m}"));
+            }
+            let mut c = cfg.clone();
+            c.settings.ollama_modelo = m.to_string();
+            cfg_modelo = c;
+            &cfg_modelo
+        }
+        None => cfg,
+    };
+    if crate::ollama::e_variante(&p.cli) && !cfg.settings.ollama_modelo.trim().is_empty() {
+        p.cli_nome = format!("{} · {}", p.cli_nome, cfg.settings.ollama_modelo.trim());
+    }
     if p.orientacao.trim().is_empty() {
         return Err("Escreva a orientação para a IA.".into());
     }
@@ -1417,6 +1437,13 @@ mod tests {
         // As CLIs normais não recebem modelo.
         let (a, _) = argumentos(&cfg, "claude", Modo::Planejar, None).unwrap();
         assert!(!a.contains(&"--model".to_string()));
+        // Modelo escolhido na tela: validado antes de tudo.
+        let base = temp("modelo-invalido");
+        fs::create_dir_all(&base).unwrap();
+        let mut p = pedido("claude-ollama", Path::new("x.exe"), &base, "x");
+        p.modelo = Some("x&calc".into());
+        assert!(iniciar(&cfg, &Layout { base: base.join("jj") }, p, true, Arc::new(|_| {})).unwrap_err().contains("inválido"));
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -1655,6 +1682,7 @@ mod tests {
             max_execucoes: 10,
             timeout: Duration::from_secs(60),
             extras: vec![],
+            modelo: None,
         }
     }
 

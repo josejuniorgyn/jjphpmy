@@ -339,15 +339,19 @@ async function abaIa(box, extra) {
     selCli.setAttribute("aria-label", "CLI de IA");
     // Só o número da versão: o --version de algumas CLIs repete o nome ("2.1.330 (Claude Code)").
     const numero = (v) => /\d+\.\d+(\.\d+)?/.exec(v ?? "")?.[0];
-    for (const c of clis) selCli.append(new Option(numero(c.versao) ? `${c.nome} ${numero(c.versao)}` : c.nome, c.id));
-    selCli.value = clis.some((c) => c.id === lerPref("painel.iaCli", "")) ? lerPref("painel.iaCli", "") : clis[0].id;
+    // "Claude Code + Ollama" e "Codex + Ollama" aparecem uma vez por modelo local.
+    await preencherClis(selCli, clis, {
+      rotulo: (c) => (numero(c.versao) ? `${c.nome} ${numero(c.versao)}` : c.nome),
+      preferido: lerPref("painel.iaCli", ""),
+    });
+    const cliAtual = () => separarCliOllama(selCli.value);
     const selModo = el("select");
     selModo.setAttribute("aria-label", "Modo");
     const montarModos = () => {
-      const c = clis.find((x) => x.id === selCli.value);
+      const c = clis.find((x) => x.id === cliAtual().cliId);
       const atual = selModo.value;
-      selModo.replaceChildren(...c.modos.map((m) => new Option(MODOS[m] ?? m, m)));
-      selModo.value = c.modos.includes(atual) ? atual : c.modos.includes("planejar") ? "planejar" : c.modos[0];
+      selModo.replaceChildren(...(c?.modos ?? []).map((m) => new Option(MODOS[m] ?? m, m)));
+      if (c) selModo.value = c.modos.includes(atual) ? atual : c.modos.includes("planejar") ? "planejar" : c.modos[0];
     };
     montarModos();
     selCli.addEventListener("change", () => {
@@ -456,6 +460,7 @@ async function abaIa(box, extra) {
       if (enviar.disabled) return; // Ctrl+Enter com uma execução rodando
       const orientacao = area.value.trim();
       if (!orientacao) return toast("Escreva a orientação para a IA.", true);
+      if (!selCli.value) return toast(t("Baixe um modelo em Configurações → Ollama (modelos locais)."), true);
       let conf = null;
       try {
         conf = await invoke("painel_ia_confirmacao", { pasta, modo: selModo.value });
@@ -469,11 +474,12 @@ async function abaIa(box, extra) {
         const canal = ligar();
         const runId = await invoke("painel_ia_run", {
           pasta,
-          cliId: selCli.value,
+          cliId: cliAtual().cliId,
           modo: selModo.value,
           orientacao: area.value,
           continuar: continuar.checked,
           confirmado: Boolean(conf),
+          modelo: cliAtual().modelo,
           canal,
         });
         saidaBox.dataset.run = runId;

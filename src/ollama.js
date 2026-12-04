@@ -136,6 +136,62 @@ async function baixarModeloOllama() {
   }
 }
 
+/** Separa a CLI do modelo nas opções "claude-ollama|qwen3-coder:30b". */
+const SEP_OLLAMA = "|";
+function separarCliOllama(valor) {
+  const v = String(valor ?? "");
+  const i = v.indexOf(SEP_OLLAMA);
+  return i < 0 ? { cliId: v, modelo: null } : { cliId: v.slice(0, i), modelo: v.slice(i + 1) };
+}
+
+/**
+ * Preenche a lista de CLIs (aba IA e Nova feature). "Claude Code + Ollama" e
+ * "Codex + Ollama" viram uma opção por modelo instalado no Ollama
+ * ("Claude Code + Ollama: qwen3-coder:30b"). `rotulo(c)` = texto das outras;
+ * `desativar(c)` = motivo para deixar a CLI desativada (ou vazio).
+ * Escolhe `preferido` se existir; senão o modelo de Configurações; senão a primeira ativa.
+ */
+async function preencherClis(sel, clis, { rotulo = (c) => c.nome, desativar = () => "", preferido = "" } = {}) {
+  let modelos = null;
+  if (clis.some((c) => c.id.endsWith("-ollama") && c.instalada)) {
+    try {
+      modelos = await invoke("ollama_modelos");
+    } catch {
+      modelos = null; // Ollama parado
+    }
+  }
+  sel.replaceChildren();
+  for (const c of clis) {
+    const motivo = desativar(c);
+    if (!c.id.endsWith("-ollama") || motivo) {
+      const o = new Option(motivo ? `${rotulo(c)} (${motivo})` : rotulo(c), c.id);
+      o.disabled = Boolean(motivo);
+      sel.append(o);
+      continue;
+    }
+    if (!modelos?.length) {
+      const o = new Option(`${c.nome}: ${modelos ? t("nenhum modelo baixado") : t("Ollama parado")}`, c.id);
+      o.disabled = true;
+      sel.append(o);
+      continue;
+    }
+    for (const m of modelos) {
+      const nuvem = m.nome.endsWith(":cloud") || m.nome.endsWith("-cloud");
+      const o = new Option(`${c.nome}: ${m.nome}`, `${c.id}${SEP_OLLAMA}${m.nome}`);
+      o.title = nuvem ? t("nuvem") : tamanhoGb(m.tamanho);
+      sel.append(o);
+    }
+  }
+  const ativas = [...sel.options].filter((o) => !o.disabled).map((o) => o.value);
+  const doConfig = (id) => `${id}${SEP_OLLAMA}${config.settings.ollamaModelo ?? ""}`;
+  const { cliId } = separarCliOllama(preferido);
+  sel.value = ativas.includes(preferido)
+    ? preferido
+    : ativas.includes(doConfig(cliId))
+      ? doConfig(cliId)
+      : (ativas.find((v) => separarCliOllama(v).cliId === cliId) ?? ativas[0] ?? "");
+}
+
 function ligarOllama() {
   $("#ollama-modelo")?.addEventListener("change", (e) => salvarModeloOllama(e.currentTarget.value));
   $("#btn-ollama-baixar")?.addEventListener("click", baixarModeloOllama);

@@ -118,6 +118,8 @@ pub struct Feature {
     pub projetos: Vec<ProjetoFeature>,
     pub tempos: Vec<TempoFase>,
     pub custo_usd: f64,
+    /// Modelo do Ollama (só nas CLIs "+ Ollama"), fixado ao criar a feature.
+    pub modelo: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -132,6 +134,8 @@ pub struct NovaFeature {
     pub custo_max: Option<f64>,
     /// O usuário confirmou na tela (branch, documentos e o modo do Build).
     pub confirmado: bool,
+    /// Modelo do Ollama escolhido na tela (CLIs "+ Ollama"); vazio = o de Configurações.
+    pub modelo: Option<String>,
 }
 
 /* ---------- Contexto (dado pelo app; os testes trocam) ---------- */
@@ -559,6 +563,20 @@ pub fn criar(nova: NovaFeature) -> Result<Feature, String> {
         return Err("Confirme a criação da feature na tela.".into());
     }
     let ctx = contexto(&nova.cli)?;
+    // Variante com Ollama: o modelo fica fixo na feature (mudar Configurações
+    // depois não troca o modelo no meio das fases).
+    let modelo = if crate::ollama::e_variante(&nova.cli) {
+        let m = nova.modelo.as_deref().map(str::trim).filter(|m| !m.is_empty()).unwrap_or(ctx.cfg.settings.ollama_modelo.trim()).to_string();
+        if m.is_empty() {
+            return Err("Escolha o modelo do Ollama para a feature.".into());
+        }
+        if !crate::ollama::valid_modelo(&m) {
+            return Err(format!("Nome de modelo do Ollama inválido: {m}"));
+        }
+        Some(m)
+    } else {
+        None
+    };
     let modos = ia_run::modos(&ctx.cfg, &nova.cli);
     let modo = if nova.modo_build == "comandos" { Modo::Comandos } else { Modo::Editar };
     if !modos.contains(&Modo::Planejar) || !modos.contains(&modo) {
@@ -615,6 +633,7 @@ pub fn criar(nova: NovaFeature) -> Result<Feature, String> {
         estado: "rodando".into(),
         projetos: projetos.into_iter().map(|(_, p)| p).collect(),
         tempos: vec![TempoFase { fase: "contratos".into(), inicio: agora, fim: None }],
+        modelo,
         ..Default::default()
     };
     let doc = format!(
@@ -894,6 +913,7 @@ fn iniciar_tarefa(ctx: &Contexto, f: &mut Feature, prox: &Proxima) -> Result<boo
         max_execucoes: ctx.cfg.settings.ia_max_execucoes as usize,
         timeout: Duration::from_secs(u64::from(ctx.cfg.settings.ia_timeout_min.max(1)) * 60),
         extras,
+        modelo: f.modelo.clone(),
     };
     // A confirmação do modo "comandos" foi dada ao criar a feature.
     let run_id = match ia_run::iniciar(&ctx.cfg, &ctx.layout, pedido, true, ctx.avisar.clone()) {
@@ -1549,6 +1569,7 @@ mod tests_real_codex {
             modo_build: modo.into(),
             custo_max: None,
             confirmado: true,
+            modelo: None,
         };
         // O Codex não tem o modo "só editar" (o sandbox de escrita também roda comandos).
         assert!(criar(nova("editar")).unwrap_err().contains("só editar"));
@@ -1661,6 +1682,7 @@ mod tests_real {
             modo_build: "editar".into(),
             custo_max: None,
             confirmado: true,
+            modelo: None,
         };
         assert!(criar(NovaFeature { confirmado: false, ..nova() }).unwrap_err().contains("Confirme"));
         assert!(criar(nova()).unwrap_err().contains("alterações não commitadas"));
